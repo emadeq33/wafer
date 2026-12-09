@@ -14,7 +14,8 @@ import urllib.request
 
 UA = "Mozilla/5.0 (compatible; WaferBot/1.0)"
 BASE = "https://d4donline.com/ar/saudi-arabia"
-CACHE = pathlib.Path(__file__).with_name("d4d_cache.json")
+# Page titles, not names, so a better name_from_title applies without fetching the pages again.
+CACHE = pathlib.Path(__file__).with_name("d4d_titles.json")
 
 # D4D city pages and the site's city each one belongs to.
 D4D_CITIES = {"riyadh": "riyadh", "jeddah": "jeddah", "mecca": "makkah", "taif": "taif", "medina": "madinah",
@@ -34,6 +35,8 @@ ALIAS = {"لولو": "lulu", "التميمي": "tamimi", "الدانوب": "danu
 _AR = re.compile("[؀-ۿ]")
 _LAT = re.compile("[A-Za-z]")
 _LETTER = re.compile("[ء-ي]")
+# Urdu letters and Indian scripts: D4D's multilingual category label, which stands in when it has no name.
+_FOREIGN = re.compile("[ٹپچڈژگںھہےऀ-෿]")
 _DIG = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫", "01234567890123456789.")
 
 
@@ -55,6 +58,8 @@ def name_from_title(title, store_ar):
     run = []
     while toks and not _LAT.search(toks[-1]):
         run.insert(0, toks.pop())
+    if any(_FOREIGN.search(t) for t in run):
+        return None
     run = [t for t in run[-14:] if not re.fullmatch(r"[\d.,#%/-]{5,}", t.translate(_DIG))]  # flyer item codes
     while run and not _LETTER.search(run[0]):  # prices and marks left over from the flyer text
         run.pop(0)
@@ -84,12 +89,12 @@ def _cards(page):
                "was": num(g(r'sub_txt">(.*?)</p>'))}
 
 
-def _product(url, store_ar):
-    """(name, valid until) from a D4D product page."""
+def _product(url):
+    """(page title, valid until) from a D4D product page."""
     page = _get(url)
     title = html.unescape(re.search(r"<title>(.*?)</title>", page, re.S).group(1))
     m = re.search(r'"priceValidUntil":\s*"(\d{4}-\d{2}-\d{2})"', page)
-    return name_from_title(" ".join(title.split()), store_ar), m.group(1) if m else None
+    return " ".join(title.split()), m.group(1) if m else None
 
 
 def d4d():
@@ -109,11 +114,12 @@ def d4d():
                     continue
                 if c["id"] not in cache:
                     try:
-                        cache[c["id"]] = list(_product(c["href"], c["store"]))
+                        cache[c["id"]] = list(_product(c["href"]))
                     except Exception:
                         errors += 1
                         continue
-                name, until = cache[c["id"]]
+                title, until = cache[c["id"]]
+                name = name_from_title(title, c["store"])
                 if not name:
                     continue
                 store = next((v for k, v in ALIAS.items() if k in c["store"]), "d4d:" + c["store"])

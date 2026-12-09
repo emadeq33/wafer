@@ -54,6 +54,7 @@ class Wafer(unittest.TestCase):
              "أسواق الجزيرة", "صافيو حليب طويل الأجل بنكهات متنوعة (۱۸) * ١٨٥ مل)"),
             ("x 10506005 10506015 حليب عالي البروتين ۳۰۰ مل u pro" + tail, "", "حليب عالي البروتين ۳۰۰ مل"),
             ("milk # 35.95 حليب طويل الأجل، نادك، ١٨٥ مل nadec" + tail, "", "حليب طويل الأجل، نادك، ١٨٥ مل"),
+            ("rice 5 kg أرز അരി چاول" + tail, "", None),
             ("12gb 256gb ram samsung galaxy s26 ultra hyper al wafa هايبر الوفاء" + tail, "هايبر الوفاء", None),
         ]
         for title, store, want in cases:
