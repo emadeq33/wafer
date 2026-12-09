@@ -48,6 +48,9 @@ function render() {
   let extra = { total: 0, html: '' };
   if (q.length >= 2) { if (shelf) extra = shelfHtml(q); else loadShelf(); }
   $('list').innerHTML += extra.html;
+  // Stores whose prices cannot be read here: one tap to the same search there, so the person can still compare.
+  const enc = encodeURIComponent(q);
+  $('more').innerHTML = q.length >= 2 ? 'قارن أيضًا: <a href="https://www.amazon.sa/s?k=' + enc + '" target="_blank" rel="noopener">أمازون</a> · <a href="https://ananinja.com/sa/ar/search?q=' + enc + '" target="_blank" rel="noopener">نينجا</a> · <a href="https://hungerstation.com/sa-ar/search?query=' + enc + '" target="_blank" rel="noopener">هنقرستيشن</a>' : '';
   $('info').textContent = groups.size + extra.total ? 'العروض: ' + groups.size + (q.length >= 2 ? ' · أسعار الرف: ' + extra.total : '') : (q.length >= 2 && !shelf ? 'جارٍ البحث…' : offers.length || q ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
 }
 
