@@ -14,12 +14,14 @@ const CATS = [
   ['care', 'عناية شخصية', 'شامبو|صابون|معجون|فرشاه|مزيل|كريم|حفاضات|مناديل|بلسم'],
   ['clean', 'منظفات', 'منظف|كلور|مسحوق|غسيل|معطر|جلي']
 ];
-let cities = [], stores = {}, offers = [], cat = 'all', brands = {};
+let cities = [], stores = {}, offers = [], cat = 'all', brands = {}, city = '', shelf = null, shelfLoading = null;
 // Favourite brands per category, kept in this browser: {cat: [brand ids]}. A category with none picked shows every brand.
 let fav = JSON.parse(localStorage.getItem('wafer-fav') || '{}');
 const allowed = o => { const f = fav[catOf(o)]; return !f || !f.length || f.includes(o.brand); };
 
 const catOf = o => o.cat || (CATS.find(c => c[2] && new RegExp(c[2]).test(o.key)) || ['other'])[0];
+// Same folding the job uses for "key": hamzas, ta marbuta, alef maqsura, diacritics, Arabic digits.
+const fold = s => String(s).toLowerCase().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 const money = n => n.toFixed(2).replace(/\.00$/, '') + ' ر.س';
 const storeName = o => stores[o.store] ? stores[o.store].ar : (o.sn || o.store);
 
@@ -43,7 +45,39 @@ function render() {
       (g.length > 1 ? '<ul>' + g.map(o => '<li><a href="' + esc(o.url) + '" target="_blank" rel="noopener">' + esc(storeName(o)) + '</a><span>' + money(o.price) + '</span></li>').join('') + '</ul>' : '') +
       '</article>';
   }).join('');
-  $('info').textContent = groups.size ? 'عدد الأصناف: ' + groups.size : (offers.length ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
+  let extra = { total: 0, html: '' };
+  if (q.length >= 2) { if (shelf) extra = shelfHtml(q); else loadShelf(); }
+  $('list').innerHTML += extra.html;
+  $('info').textContent = groups.size + extra.total ? 'العروض: ' + groups.size + (q.length >= 2 ? ' · أسعار الرف: ' + extra.total : '') : (q.length >= 2 && !shelf ? 'جارٍ البحث…' : offers.length || q ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
+}
+
+// Everyday shelf prices of the whole catalogue (shelf.json), loaded the first time someone searches.
+function loadShelf() {
+  shelfLoading = shelfLoading || fetch('shelf.json').then(r => r.json()).then(d => {
+    shelf = d.items.map(it => (it.k = fold(it.n + ' ' + it.br + ' ' + it.b), it));
+    render();
+  }, () => { shelf = []; });
+  return shelfLoading;
+}
+const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/' };
+const here = s => !stores[s] || stores[s].cities === 'all' || stores[s].cities.split(' ').includes(city);
+function shelfHtml(q) {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const hits = [];
+  for (const it of shelf) {
+    if (!words.every(w => it.k.includes(w))) continue;
+    const rows = Object.entries(it.p).filter(([s]) => here(s)).sort((a, b) => a[1][0] - b[1][0]);
+    if (rows.length) hits.push({ it, rows });
+  }
+  // Products sold by more chains first (a real comparison), then the shorter name (closer to what was typed).
+  hits.sort((a, b) => b.rows.length - a.rows.length || a.it.n.length - b.it.n.length);
+  return { total: hits.length, html: hits.slice(0, 60).map(({ it, rows }) => {
+    const [s0, [p0, w0]] = rows[0];
+    return '<article class="card">' + (it.i ? '<img class="pic" src="' + IMG + esc(it.i) + '/Ar.jpg" alt="" loading="lazy">' : '') + '<h3>' + esc(it.n) + '</h3>' +
+      '<div class="best"><b>' + money(p0) + '</b>' + (w0 ? '<span class="was">' + money(w0) + '</span>' : '') + '<span class="tag">الأرخص: ' + esc(storeName({ store: s0 })) + '</span><span class="shelf">سعر الرف</span></div>' +
+      (rows.length > 1 ? '<ul>' + rows.map(([s, [p]]) => '<li><a href="' + esc(LINK[s] + it.u[s]) + '" target="_blank" rel="noopener">' + esc(storeName({ store: s })) + '</a><span>' + money(p) + '</span></li>').join('') + '</ul>'
+        : '<div class="muted"><a href="' + esc(LINK[s0] + it.u[s0]) + '" target="_blank" rel="noopener">صفحة المنتج</a></div>') + '</article>';
+  }).join('') };
 }
 
 function drawFav() {
@@ -64,6 +98,7 @@ async function loadCity(id) {
   const c = cities.find(x => x.id === id);
   if (!c) return $('dlg').showModal();
   localStorage.setItem('wafer-city', id);
+  city = id;
   $('where').textContent = '📍 ' + c.ar;
   try {
     const r = await fetch('offers/' + id + '.json', { cache: 'no-cache' });
@@ -86,7 +121,7 @@ async function start() {
 $('cities').onclick = e => { const b = e.target.closest('[data-city]'); if (b) { $('dlg').close(); loadCity(b.dataset.city); } };
 $('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { cat = b.dataset.c; drawCats(); render(); } };
 $('pick').onclick = () => $('dlg').showModal();
-$('q').oninput = render;
+let typing; $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 150); };
 $('favBtn').onclick = () => $('favDlg').showModal();
 $('favList').onchange = e => {
   const c = e.target.dataset.cat;

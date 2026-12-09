@@ -112,6 +112,11 @@ def main():
             failed.add(src)
             print(f"{src}: failed: {e}", file=sys.stderr)
     write(offers, stores, all_cities, failed, today)
+    try:
+        import shelf
+        print(f"shelf: {shelf.run(DOCS / 'shelf.json', today)} product pages read")
+    except Exception as e:  # the catalogue is an extra: its failure must not undo the offers
+        print(f"shelf: failed: {e}", file=sys.stderr)
 
 
 if __name__ == "__main__":

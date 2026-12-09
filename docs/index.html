@@ -23,6 +23,7 @@ input{width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px so
 .best{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .best b{font-size:1.3rem;color:var(--blue)}
 .tag{background:var(--gold);color:#000;border-radius:8px;padding:1px 8px;font-size:.8rem}
+.shelf{color:var(--muted);font-size:.8rem}
 .was{color:var(--muted);text-decoration:line-through;font-size:.9rem}
 ul{list-style:none;margin:8px 0 0;padding:0;font-size:.9rem}
 li{display:flex;justify-content:space-between;border-top:1px solid #eee;padding:4px 0}
@@ -42,7 +43,7 @@ fieldset label{display:inline-flex;gap:4px;align-items:center;margin:4px 8px}
 <header><h1>وفر</h1><span id="where"></span><button id="pick" type="button">تغيير المدينة</button></header>
 <main>
   <input id="q" type="search" placeholder="ابحث عن صنف، مثل: حليب ندى" aria-label="بحث">
-  <p class="muted note">العروض من نشرات المحلات في مدينتك عبر D4D، وتُحدَّث يوميًا. الأسعار مقروءة آليًا من صورة النشرة، فراجع النشرة قبل الشراء.</p>
+  <p class="muted note">العروض من نشرات المحلات عبر D4D، والبحث يشمل أيضًا أسعار الرف في مواقع المتاجر. تُحدَّث يوميًا. أسعار النشرات مقروءة آليًا من الصورة، فراجع النشرة قبل الشراء.</p>
   <button id="favBtn" type="button">ماركاتي المفضلة</button>
   <div class="cats" id="cats" role="group" aria-label="الفئات"></div>
   <p id="info" class="muted"></p>

@@ -1,0 +1,185 @@
+"""Everyday shelf prices for وفر: every product the big chains list online, matched across chains by barcode.
+
+Flyers (sources.py) only hold what is on offer this week; this file covers the whole catalogue so any product a person
+searches for has a cheapest price. Each chain publishes a product sitemap and one plain page per product with its price
+in the page data (no login, no API key). Writes docs/shelf.json:
+  {"updated": date, "items": [{"b": barcode|"", "n": name, "br": brand, "c": category, "i": image, "p": {store: [price, was|0]}, "u": {store: url}}]}
+A product page that fails keeps its price from the last run, so one bad day does not empty the catalogue.
+shortcut: prices are the chains' online prices (one default branch), not each city's branch; upgrade when a chain exposes branch prices.
+"""
+import json
+import re
+import threading
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+UA = "Mozilla/5.0 (compatible; WaferBot/1.0)"
+MAX_SECONDS = 50 * 60  # stop fetching after this and keep the last run's prices for the rest
+
+
+def _get(url, tries=3):
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=30) as r:
+                return r.read().decode("utf-8", "ignore")
+        except Exception:
+            time.sleep(0.5 * (i + 1))
+    return None
+
+
+def _locs(url):
+    return re.findall(r"<loc>(.*?)</loc>", _get(url) or "")
+
+
+def barcode(s):
+    """Digits only, leading zeros dropped, so the same product has the same code in every chain; "" when it is not a barcode."""
+    d = re.sub(r"\D", "", str(s or "")).lstrip("0")
+    return d if 8 <= len(d) <= 14 else ""
+
+
+def _num(s):
+    try:
+        v = float(s)
+        return v if 0 < v < 100000 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_panda(html, url):
+    g = html.replace('\\"', '"')
+    m = next((t for t in re.findall(r'application/ld\+json[^>]*>(.*?)</script>', html, re.S) if '"Product"' in t), None)
+    if not m:
+        return None
+    d = json.loads(m)
+    price = _num((d.get("offers") or {}).get("price"))
+    if not price or not d.get("name"):
+        return None
+    # null here means no discount: a lazy match past it would read the next product's old price.
+    was = re.search(r'"barcode":"[^"]*".{0,3000}?"undiscounted_price":(?:"([\d.]+)"|null)', g, re.S)
+    img = d.get("image") or [""]
+    return {"store": "panda", "b": barcode(d.get("gtin")), "n": d["name"], "br": (d.get("brand") or {}).get("name", ""),
+            "c": d.get("category", ""), "i": img[0] if isinstance(img, list) else img, "price": price,
+            "was": _num(was.group(1)) if was and was.group(1) else None, "url": url}
+
+
+def _unescape(s):
+    """The page data is JSON text: \u0026 -> &."""
+    try:
+        return json.loads('"' + s + '"')
+    except ValueError:
+        return s
+
+
+def parse_tamimi(html, url):
+    g = html.replace('\\"', '"')
+    m = re.search(r'"barcode":"([^"]*)","product_id":"[^"]*","product_name":"([^"]*)","product_name_ar":"([^"]*)".{0,1500}?'
+                  r'"brand":"([^"]*)".{0,600}?"variant_name":"([^"]*)".{0,4000}?"pricing":\{"price":([\d.]+),"currency":"SAR","old_price":([\d.]+|null)', g, re.S)
+    if not m:
+        return None
+    code, en, ar, brand, variant, price, old = m.groups()
+    en, ar, brand, variant = (_unescape(x) for x in (en, ar, brand, variant))
+    price = _num(price)
+    if not price or not (en or ar):
+        return None
+    name = " ".join(x for x in (ar, en, variant) if x)
+    return {"store": "tamimi", "b": barcode(code), "n": name, "br": brand, "c": "", "i": "", "price": price,
+            "was": _num(old) if old != "null" else None, "url": url}
+
+
+def panda_urls():
+    out = []
+    for sm in _locs("https://panda.sa/sitemap.xml"):
+        if "/products-" in sm:
+            out += [u for u in _locs(sm) if "/ar/p/" in u]
+    return out
+
+
+def tamimi_urls():
+    out = []
+    for sm in _locs("https://www.tamimimarkets.com/sitemap.xml"):
+        if "/products-" in sm:
+            out += _locs(sm)
+    return out
+
+
+CHAINS = {"panda": (panda_urls, parse_panda), "tamimi": (tamimi_urls, parse_tamimi)}
+
+
+def collect(chains=CHAINS, workers=10, limit=None, deadline=None):
+    """{url: parsed product} for every chain; products whose page could not be read are simply missing."""
+    jobs = []
+    for urls, parse in chains.values():
+        jobs += [(u, parse) for u in (urls() if callable(urls) else urls)][:limit]
+    got, lock = {}, threading.Lock()
+    stop = time.time() + (deadline or MAX_SECONDS)
+
+    def one(job):
+        url, parse = job
+        if time.time() > stop:
+            return
+        html = _get(url)
+        try:
+            row = parse(html, url) if html else None
+        except Exception:
+            row = None
+        if row:
+            with lock:
+                got[url] = row
+
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(one, jobs))
+    return got
+
+
+def merge(rows, old=()):
+    """Items, one per product: rows with the same barcode share an item; the rest stay one item per chain page.
+    old: items from the last run; a chain page missing from rows keeps its old price."""
+    seen = {r["url"] for r in rows}
+    rows = list(rows) + [dict(store=s, b=it["b"], n=it["n"], br=it["br"], c=it["c"], i=it["i"], price=pr[0], was=pr[1] or None, url=it["u"][s])
+                         for it in old for s, pr in it["p"].items() if it["u"].get(s) and it["u"][s] not in seen]
+    items = {}
+    for r in rows:
+        key = r["b"] or r["url"]
+        it = items.setdefault(key, {"b": r["b"], "n": r["n"], "br": r["br"], "c": r["c"], "i": r["i"], "p": {}, "u": {}})
+        it["p"][r["store"]] = [r["price"], r["was"] or 0]
+        it["u"][r["store"]] = r["url"]
+        for f in ("br", "c", "i"):  # fill what the first chain did not have
+            it[f] = it[f] or r[f]
+        if r["store"] == "panda" or not it["n"]:  # Panda's names are the cleanest Arabic
+            it["n"] = r["n"]
+    return sorted(items.values(), key=lambda it: it["n"])
+
+
+PREFIX = {"panda": "https://panda.sa/ar/p/", "tamimi": "https://www.tamimimarkets.com/products/"}
+IMG = "https://images.todoorstep.com/product/"
+
+
+def pack(items):
+    """Smaller items for the file: page links as their last part, the image as its product number."""
+    out = []
+    for it in items:
+        i = it["i"][len(IMG):].split("/")[0] if it["i"].startswith(IMG) else ""
+        out.append({**it, "i": i, "u": {s: u[len(PREFIX[s]):] for s, u in it["u"].items()}})
+    return out
+
+
+def unpack(items):
+    return [{**it, "i": IMG + it["i"] + "/Ar.jpg" if it["i"] else "", "u": {s: PREFIX[s] + u for s, u in it["u"].items()}} for it in items]
+
+
+def run(path, today, collect_fn=collect):
+    """Fetches every product page and writes path. When far fewer pages than last time were read (a chain blocked us),
+    the old prices are kept for the missing ones; with nothing read the file is left alone. Returns the number of pages read."""
+    old = []
+    if path.exists():
+        try:
+            old = unpack(json.loads(path.read_text("utf-8"))["items"])
+        except (ValueError, KeyError):
+            old = []
+    got = collect_fn()
+    if not got:
+        return 0
+    items = pack(merge(list(got.values()), old))
+    path.write_text(json.dumps({"updated": today, "items": items}, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    return len(got)

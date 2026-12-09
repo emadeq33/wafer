@@ -25,6 +25,19 @@ class Wafer(unittest.TestCase):
         self.assertEqual(brand_of("ماء جوز الهند", wafer.loose), "")
         self.assertEqual(brand_of("دوفي", wafer.loose), "")  # whole words only
 
+    def test_shelf_merge_by_barcode_and_carry_over(self):
+        import shelf
+        rows = [{"store": "panda", "b": shelf.barcode("06281016100110"), "n": "تي شوب بسكويت", "br": "", "c": "", "i": "", "price": 2.0, "was": None, "url": shelf.PREFIX["panda"] + "a"},
+                {"store": "tamimi", "b": shelf.barcode("6281016100110"), "n": "Teashop", "br": "", "c": "", "i": "", "price": 1.5, "was": 2.0, "url": shelf.PREFIX["tamimi"] + "b"}]
+        items = shelf.merge(rows)
+        self.assertEqual(len(items), 1)  # same barcode, leading zero ignored
+        self.assertEqual(items[0]["p"], {"panda": [2.0, 0], "tamimi": [1.5, 2.0]})
+        # next day Tamimi's page fails: its old price stays, Panda's is replaced
+        new = shelf.merge([dict(rows[0], price=2.5)], shelf.unpack(shelf.pack(items)))
+        self.assertEqual(new[0]["p"], {"panda": [2.5, 0], "tamimi": [1.5, 2.0]})
+        self.assertEqual(shelf.barcode("abc"), "")
+        self.assertEqual(shelf._unescape("Honey \u0026 Almond"), "Honey & Almond")
+
     def test_clean_rejects_bad_rows(self):
         self.assertIsNone(wafer.clean({"name": "x", "store": "nope", "price": 3}, STORES))
         self.assertIsNone(wafer.clean({"name": "x", "store": "lulu", "price": "abc"}, STORES))
