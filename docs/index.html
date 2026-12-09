@@ -33,6 +33,9 @@ a{color:var(--blue)}
 #where{color:#dfe6f5}
 dialog{border:none;border-radius:16px;max-width:420px;width:92%}
 dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+fieldset{border:1px solid #dde;border-radius:10px;margin:8px 0}
+fieldset label{display:inline-flex;gap:4px;align-items:center;margin:4px 8px}
+#favBtn{margin-top:8px}
 </style>
 </head>
 <body>
@@ -40,11 +43,13 @@ dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
 <main>
   <input id="q" type="search" placeholder="ابحث عن صنف، مثل: حليب ندى" aria-label="بحث">
   <p class="muted note">العروض من نشرات المحلات في مدينتك عبر D4D، وتُحدَّث يوميًا. الأسعار مقروءة آليًا من صورة النشرة، فراجع النشرة قبل الشراء.</p>
+  <button id="favBtn" type="button">ماركاتي المفضلة</button>
   <div class="cats" id="cats" role="group" aria-label="الفئات"></div>
   <p id="info" class="muted"></p>
   <div class="grid" id="list"></div>
 </main>
 <dialog id="dlg" aria-labelledby="dlgt"><h2 id="dlgt">اختر مدينتك</h2><p class="muted">نعرض لك محلات مدينتك وأسعارها فقط.</p><div class="cities" id="cities"></div></dialog>
+<dialog id="favDlg" aria-labelledby="favT"><h2 id="favT">ماركاتي المفضلة</h2><p class="muted">اختر ما تفضّله في أي فئة، فتُخفى باقي الشركات فيها ويُحسب «الأرخص» من اختياراتك فقط. الفئة التي لا تختار فيها شيئًا تظهر كلها.</p><div id="favList"></div><form method="dialog"><button>تم</button></form></dialog>
 <script src="app.js"></script>
 </body>
 </html>

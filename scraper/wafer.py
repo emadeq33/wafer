@@ -11,6 +11,8 @@ import pathlib
 import re
 import sys
 
+from brands import BY_ID, brand_of
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 
@@ -57,7 +59,7 @@ def clean(raw, stores, src=""):
     return {"name": name, "key": loose(name), "store": raw["store"], "price": round(price, 2),
             "was": round(was, 2) if was and was > price else None, "size": amount, "unit": unit,
             "until": raw.get("until"), "url": raw.get("url", ""), "src": src, "cities": raw.get("cities"),
-            "sn": raw.get("sn", ""), "cat": raw.get("cat", ""), "img": raw.get("img", "")}
+            "sn": raw.get("sn", ""), "cat": raw.get("cat", ""), "img": raw.get("img", ""), "brand": brand_of(name, loose)}
 
 
 def cities_of(store, all_cities):
@@ -69,6 +71,7 @@ def write(offers, stores, all_cities, failed, today):
     """One file per city: only stores with a branch there; a failed source keeps its offers from the last run."""
     out = DOCS / "offers"
     out.mkdir(exist_ok=True)
+    seen = {}  # (cat, brand) -> offers across all cities, for docs/brands.json
     for city in all_cities:
         old = []
         path = out / f"{city}.json"
@@ -82,6 +85,14 @@ def write(offers, stores, all_cities, failed, today):
         rows = [{k: v for k, v in o.items() if k != "cities"} for o in mine] + old
         rows.sort(key=lambda o: (o["key"], o["price"]))
         path.write_text(json.dumps({"updated": today, "offers": rows}, ensure_ascii=False, separators=(",", ":")), "utf-8")
+        for o in rows:
+            if o.get("brand") in BY_ID:
+                k = (o.get("cat") or "other", o["brand"])
+                seen[k] = seen.get(k, 0) + 1
+    cats = {}
+    for (cat, bid), n in sorted(seen.items(), key=lambda kv: -kv[1]):
+        cats.setdefault(cat, []).append({"id": bid, "ar": BY_ID[bid][0], "en": BY_ID[bid][1], "n": n})
+    (DOCS / "brands.json").write_text(json.dumps({"updated": today, "cats": cats}, ensure_ascii=False, separators=(",", ":")), "utf-8")
 
 
 def main():

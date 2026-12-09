@@ -17,6 +17,14 @@ class Wafer(unittest.TestCase):
         self.assertEqual(wafer.size_of("دجاج ساديا 1200 جم"), (1.2, "kg"))
         self.assertEqual(wafer.size_of("موز"), (None, None))
 
+    def test_brand(self):
+        from brands import brand_of
+        self.assertEqual(brand_of("لبنة، الصافي، ٤٠٠ جرام", wafer.loose), "al-safi")
+        self.assertEqual(brand_of("حبة رضوي دجاج ناجت", wafer.loose), "radwa")  # ى/ي folded
+        self.assertEqual(brand_of("Pepsi 6 x 330ml", wafer.loose), "pepsi")
+        self.assertEqual(brand_of("ماء جوز الهند", wafer.loose), "")
+        self.assertEqual(brand_of("دوفي", wafer.loose), "")  # whole words only
+
     def test_clean_rejects_bad_rows(self):
         self.assertIsNone(wafer.clean({"name": "x", "store": "nope", "price": 3}, STORES))
         self.assertIsNone(wafer.clean({"name": "x", "store": "lulu", "price": "abc"}, STORES))
@@ -34,6 +42,7 @@ class Wafer(unittest.TestCase):
             riyadh = json.loads((wafer.DOCS / "offers/riyadh.json").read_text("utf-8"))["offers"]
             self.assertEqual([o["store"] for o in madinah], ["panda"])  # no Lulu in Madinah, expired offer gone
             self.assertEqual([o["store"] for o in riyadh], ["lulu", "panda"])  # cheapest first
+            self.assertEqual(json.loads((wafer.DOCS / "brands.json").read_text("utf-8"))["cats"], {"other": [{"id": "nada", "ar": "ندى", "en": "Nada", "n": 3}]})
             # The D4D source (which carried Lulu) fails next day: its offers stay, Panda's are replaced.
             wafer.write([], STORES, CITIES, {"d4d"}, "2026-12-09")
             riyadh = json.loads((wafer.DOCS / "offers/riyadh.json").read_text("utf-8"))["offers"]

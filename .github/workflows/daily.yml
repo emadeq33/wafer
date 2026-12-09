@@ -18,6 +18,6 @@ jobs:
         run: |
           git config user.name "wafer-bot"
           git config user.email "wafer-bot@users.noreply.github.com"
-          git add docs/offers scraper/d4d_titles.json
+          git add docs/offers docs/brands.json scraper/d4d_titles.json
           git diff --cached --quiet || git commit -m "offers $(date -u +%F)"
           git push

@@ -14,7 +14,10 @@ const CATS = [
   ['care', 'عناية شخصية', 'شامبو|صابون|معجون|فرشاه|مزيل|كريم|حفاضات|مناديل|بلسم'],
   ['clean', 'منظفات', 'منظف|كلور|مسحوق|غسيل|معطر|جلي']
 ];
-let cities = [], stores = {}, offers = [], cat = 'all';
+let cities = [], stores = {}, offers = [], cat = 'all', brands = {};
+// Favourite brands per category, kept in this browser: {cat: [brand ids]}. A category with none picked shows every brand.
+let fav = JSON.parse(localStorage.getItem('wafer-fav') || '{}');
+const allowed = o => { const f = fav[catOf(o)]; return !f || !f.length || f.includes(o.brand); };
 
 const catOf = o => o.cat || (CATS.find(c => c[2] && new RegExp(c[2]).test(o.key)) || ['other'])[0];
 const money = n => n.toFixed(2).replace(/\.00$/, '') + ' ر.س';
@@ -25,6 +28,7 @@ function render() {
   const groups = new Map();
   for (const o of offers) {
     if (cat !== 'all' && catOf(o) !== cat) continue;
+    if (!allowed(o)) continue; // hidden brands also drop out of the cheapest
     if (q && !o.name.toLowerCase().includes(q) && !o.key.includes(q)) continue;
     if (!groups.has(o.key)) groups.set(o.key, []);
     groups.get(o.key).push(o);
@@ -40,6 +44,16 @@ function render() {
       '</article>';
   }).join('');
   $('info').textContent = groups.size ? 'عدد الأصناف: ' + groups.size : (offers.length ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
+}
+
+function drawFav() {
+  const names = Object.fromEntries(CATS.map(c => [c[0], c[1]]));
+  $('favList').innerHTML = Object.entries(brands).map(([c, list]) =>
+    '<fieldset><legend>' + esc(names[c] || 'أخرى') + '</legend>' + list.map(b =>
+      '<label><input type="checkbox" data-cat="' + esc(c) + '" value="' + esc(b.id) + '"' + ((fav[c] || []).includes(b.id) ? ' checked' : '') + '> ' + esc(b.ar) + '</label>').join('') +
+    '</fieldset>').join('') || '<p class="muted">لا توجد ماركات في العروض الآن.</p>';
+  const n = Object.values(fav).reduce((a, l) => a + l.length, 0);
+  $('favBtn').textContent = 'ماركاتي المفضلة' + (n ? ' (' + n + ')' : '');
 }
 
 function drawCats() {
@@ -61,6 +75,8 @@ async function loadCity(id) {
 
 async function start() {
   [cities, stores] = await Promise.all([fetch('cities.json').then(r => r.json()), fetch('stores.json').then(r => r.json())]);
+  brands = await fetch('brands.json', { cache: 'no-cache' }).then(r => r.json()).then(d => d.cats, () => ({}));
+  drawFav();
   stores = Object.fromEntries(stores.map(s => [s.id, s]));
   $('cities').innerHTML = cities.map(c => '<button type="button" data-city="' + c.id + '">' + esc(c.ar) + '</button>').join('');
   drawCats();
@@ -71,4 +87,12 @@ $('cities').onclick = e => { const b = e.target.closest('[data-city]'); if (b) {
 $('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { cat = b.dataset.c; drawCats(); render(); } };
 $('pick').onclick = () => $('dlg').showModal();
 $('q').oninput = render;
+$('favBtn').onclick = () => $('favDlg').showModal();
+$('favList').onchange = e => {
+  const c = e.target.dataset.cat;
+  fav[c] = [...$('favList').querySelectorAll('input[data-cat="' + c + '"]:checked')].map(i => i.value);
+  if (!fav[c].length) delete fav[c];
+  localStorage.setItem('wafer-fav', JSON.stringify(fav));
+  drawFav(); render();
+};
 start();
