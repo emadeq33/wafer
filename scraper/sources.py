@@ -1,0 +1,127 @@
+"""One fetch function per source. Each returns raw offers in the shape described in wafer.py.
+
+Store sites were checked on 2026-12-08: Panda (429) and Carrefour (403) refuse plain requests, BinDawood did not
+answer, and Tamimi, Danube, Lulu and Othaim load their prices with JavaScript. D4D serves real flyer offers per
+city as plain HTML and its robots.txt allows everything, so it is the source. Its prices are read from the flyers
+by D4D (it says so on every product), so the site links each offer to its D4D page.
+"""
+import html
+import json
+import pathlib
+import re
+import time
+import urllib.request
+
+UA = "Mozilla/5.0 (compatible; WaferBot/1.0)"
+BASE = "https://d4donline.com/ar/saudi-arabia"
+CACHE = pathlib.Path(__file__).with_name("d4d_cache.json")
+
+# D4D city pages and the site's city each one belongs to.
+D4D_CITIES = {"riyadh": "riyadh", "jeddah": "jeddah", "mecca": "makkah", "taif": "taif", "medina": "madinah",
+              "yanbu": "yanbu", "dammam": "dammam", "al-khobar": "dammam", "al-hasa": "ahsa", "jubail": "jubail",
+              "hafar-al-batin": "hafr", "buraidah": "buraidah", "unayzah": "buraidah", "abha": "abha",
+              "khamis-mushait": "abha", "tabuk": "tabuk", "hail": "hail", "arar": "arar", "jazan": "jazan",
+              "najran": "najran", "al-bahah": "bahah", "sakaka": "sakaka"}
+# D4D product categories (ids from its category menu) and the site's category for each.
+D4D_CATS = {37: "produce", 4: "produce", 40: "dairy", 71: "dairy", 72: "dairy", 114: "dairy", 117: "dairy",
+            42: "meat", 124: "meat", 6: "meat", 38: "pantry", 39: "pantry", 48: "pantry", 54: "pantry",
+            60: "pantry", 43: "pantry", 67: "drinks", 68: "drinks", 95: "care", 93: "care", 97: "care",
+            44: "care", 55: "clean", 51: "clean", 47: "clean"}
+# Chains in stores.json, matched by a word of D4D's Arabic name; other chains keep D4D's own name.
+ALIAS = {"لولو": "lulu", "التميمي": "tamimi", "الدانوب": "danube", "داود": "bindawood", "العثيم": "othaim",
+         "بنده": "panda", "كارفور": "carrefour", "الراية": "raya", "السدحان": "sadhan"}
+
+_AR = re.compile("[؀-ۿ]")
+_LAT = re.compile("[A-Za-z]")
+_LETTER = re.compile("[ء-ي]")
+_DIG = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫", "01234567890123456789.")
+
+
+def num(s):
+    """"ر.س ٧,٤٩٩.٠٠" -> 7499.0; None when there is no number."""
+    m = re.search(r"\d+(?:\.\d+)?", s.translate(_DIG).replace(",", "").replace("٬", ""))
+    return float(m.group()) if m else None
+
+
+def name_from_title(title, store_ar):
+    """D4D page titles are the flyer text read by machine, then D4D's clean name (Arabic and English), then the
+    store. The clean Arabic name is the last run of words without Latin letters before the store; None if unclear."""
+    toks = title.split(" — ")[0].split()
+    st = store_ar.split()
+    if st and toks[-len(st):] == st:
+        toks = toks[:-len(st)]
+    while toks and not _AR.search(toks[-1]):  # the English name and the store's English name
+        toks.pop()
+    run = []
+    while toks and not _LAT.search(toks[-1]):
+        run.insert(0, toks.pop())
+    run = [t for t in run[-14:] if not re.fullmatch(r"[\d.,#%/-]{5,}", t.translate(_DIG))]  # flyer item codes
+    while run and not _LETTER.search(run[0]):  # prices and marks left over from the flyer text
+        run.pop(0)
+    # shortcut: a long run may still start with flyer words; trim further if names look noisy
+    return " ".join(run) if sum(bool(_LETTER.search(t)) for t in run) >= 2 else None
+
+
+def _get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "ar"})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.read().decode("utf-8", "replace")
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(5 * (attempt + 1))
+        finally:
+            time.sleep(0.4)  # polite pace
+
+
+def _cards(page):
+    for c in re.split(r'(?=<a [^>]*class="product-card")', page)[1:]:
+        g = lambda rx: (lambda m: html.unescape(m.group(1)).strip() if m else "")(re.search(rx, c, re.S))
+        yield {"href": g(r'href="([^"]+)"'), "id": g(r'data-product-id="(\d+)"'), "store": g(r'data-pic-desc="([^"]*)"'),
+               "img": g(r'data-image-tr="([^"]*)"'), "price": num(g(r'product-amount">(.*?)</p>')),
+               "was": num(g(r'sub_txt">(.*?)</p>'))}
+
+
+def _product(url, store_ar):
+    """(name, valid until) from a D4D product page."""
+    page = _get(url)
+    title = html.unescape(re.search(r"<title>(.*?)</title>", page, re.S).group(1))
+    m = re.search(r'"priceValidUntil":\s*"(\d{4}-\d{2}-\d{2})"', page)
+    return name_from_title(" ".join(title.split()), store_ar), m.group(1) if m else None
+
+
+def d4d():
+    today = time.strftime("%Y-%m-%d")
+    cache = json.loads(CACHE.read_text("utf-8")) if CACHE.exists() else {}
+    cache = {k: v for k, v in cache.items() if not v[1] or v[1] >= today}
+    out, errors = [], 0
+    for slug, city in D4D_CITIES.items():
+        for cat_id, cat in D4D_CATS.items():
+            try:
+                cards = list(_cards(_get(f"{BASE}/{slug}/products/{cat_id}/url-fragment")))
+            except Exception:
+                errors += 1
+                continue
+            for c in cards:
+                if not c["price"] or not c["href"]:
+                    continue
+                if c["id"] not in cache:
+                    try:
+                        cache[c["id"]] = list(_product(c["href"], c["store"]))
+                    except Exception:
+                        errors += 1
+                        continue
+                name, until = cache[c["id"]]
+                if not name:
+                    continue
+                store = next((v for k, v in ALIAS.items() if k in c["store"]), "d4d:" + c["store"])
+                out.append({"name": name, "store": store, "sn": c["store"], "price": c["price"], "was": c["was"],
+                            "until": until, "url": c["href"], "img": c["img"], "cat": cat, "cities": [city]})
+    CACHE.write_text(json.dumps(cache, ensure_ascii=False), "utf-8")
+    print(f"d4d: {len(out)} rows, {errors} failed requests, {len(cache)} cached products")
+    return out
+
+
+ALL = {"d4d": d4d}

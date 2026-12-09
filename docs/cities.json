@@ -1,0 +1,21 @@
+[
+  {"id": "riyadh", "ar": "الرياض", "en": "Riyadh"},
+  {"id": "jeddah", "ar": "جدة", "en": "Jeddah"},
+  {"id": "makkah", "ar": "مكة المكرمة", "en": "Makkah"},
+  {"id": "taif", "ar": "الطائف", "en": "Taif"},
+  {"id": "madinah", "ar": "المدينة المنورة", "en": "Madinah"},
+  {"id": "yanbu", "ar": "ينبع", "en": "Yanbu"},
+  {"id": "dammam", "ar": "الدمام والخبر والظهران", "en": "Dammam, Khobar, Dhahran"},
+  {"id": "ahsa", "ar": "الأحساء", "en": "Al Ahsa"},
+  {"id": "jubail", "ar": "الجبيل", "en": "Jubail"},
+  {"id": "hafr", "ar": "حفر الباطن", "en": "Hafr Al Batin"},
+  {"id": "buraidah", "ar": "بريدة وعنيزة", "en": "Buraidah, Unaizah"},
+  {"id": "abha", "ar": "أبها وخميس مشيط", "en": "Abha, Khamis Mushait"},
+  {"id": "tabuk", "ar": "تبوك", "en": "Tabuk"},
+  {"id": "hail", "ar": "حائل", "en": "Hail"},
+  {"id": "arar", "ar": "عرعر", "en": "Arar"},
+  {"id": "jazan", "ar": "جازان", "en": "Jazan"},
+  {"id": "najran", "ar": "نجران", "en": "Najran"},
+  {"id": "bahah", "ar": "الباحة", "en": "Al Bahah"},
+  {"id": "sakaka", "ar": "سكاكا", "en": "Sakaka"}
+]

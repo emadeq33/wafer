@@ -1,0 +1,107 @@
+"""Daily offers job for وفر: runs every source, cleans the offers, writes docs/offers/<city>.json.
+
+Each source is a function in sources.py that returns a list of raw offers:
+  {"name": str, "store": store id, "price": float, "was": float|None,
+   "until": "YYYY-MM-DD"|None, "url": str, "cities": [city ids]|None (None = every city the store is in)}
+A source that fails, or returns nothing, is skipped; the city files then keep that source's offers from the last run.
+"""
+import datetime
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_LOOSE = [(re.compile("[ً-ْـ]"), ""), (re.compile("[أإآ]"), "ا"), (re.compile("ى"), "ي"),
+          (re.compile("ة"), "ه"), (re.compile(r"\s+"), " ")]
+# Longest names first so "مل" is not read as "ل".
+_UNITS = [("كيلو", "kg", 1), ("كجم", "kg", 1), ("كغ", "kg", 1), ("kg", "kg", 1), ("جرام", "kg", .001), ("جم", "kg", .001),
+          ("غ", "kg", .001), ("g", "kg", .001), ("مل", "l", .001), ("ml", "l", .001), ("لتر", "l", 1), ("ل", "l", 1),
+          ("l", "l", 1), ("حبه", "pc", 1), ("pcs", "pc", 1), ("pc", "pc", 1)]
+_SIZE = re.compile(r"(\d+(?:\.\d+)?)\s*(" + "|".join(re.escape(u[0]) for u in _UNITS) + r")(?![\w؀-ۿ])", re.I)
+
+
+def loose(s):
+    """Arabic text folded so spelling variants match: hamzas, ta marbuta, diacritics, digits."""
+    s = s.translate(_DIGITS).lower()
+    for rx, to in _LOOSE:
+        s = rx.sub(to, s)
+    return s.strip()
+
+
+def size_of(name):
+    """(amount, unit) from a product name, e.g. "حليب ندى ٢ لتر" -> (2.0, "l"); (None, None) if none."""
+    m = _SIZE.search(loose(name))
+    if not m:
+        return None, None
+    word = m.group(2).lower()
+    _, unit, mul = next(u for u in _UNITS if u[0] == word)
+    return round(float(m.group(1)) * mul, 3), unit
+
+
+def clean(raw, stores, src=""):
+    """One raw offer checked and shaped for the site, or None when it is not usable."""
+    try:
+        price = float(raw["price"])
+        was = float(raw["was"]) if raw.get("was") else None
+    except (KeyError, TypeError, ValueError):
+        return None
+    name = " ".join(str(raw.get("name", "")).split())
+    # A chain not in stores.json is kept only when the source says which cities it is in (D4D lists per city).
+    if not name or not (raw.get("store") in stores or raw.get("cities")) or not 0 < price < 100000:
+        return None
+    amount, unit = size_of(name)
+    return {"name": name, "key": loose(name), "store": raw["store"], "price": round(price, 2),
+            "was": round(was, 2) if was and was > price else None, "size": amount, "unit": unit,
+            "until": raw.get("until"), "url": raw.get("url", ""), "src": src, "cities": raw.get("cities"),
+            "sn": raw.get("sn", ""), "cat": raw.get("cat", ""), "img": raw.get("img", "")}
+
+
+def cities_of(store, all_cities):
+    c = store["cities"]
+    return set(all_cities) if c == "all" else set(c.split())
+
+
+def write(offers, stores, all_cities, failed, today):
+    """One file per city: only stores with a branch there; a failed source keeps its offers from the last run."""
+    out = DOCS / "offers"
+    out.mkdir(exist_ok=True)
+    for city in all_cities:
+        old = []
+        path = out / f"{city}.json"
+        if failed and path.exists():
+            old = [o for o in json.loads(path.read_text("utf-8"))["offers"]
+                   if o.get("src") in failed and not (o["until"] and o["until"] < today)]
+        mine = [o for o in offers
+                if (o["store"] not in stores or city in cities_of(stores[o["store"]], all_cities))
+                and (not o["cities"] or city in o["cities"])
+                and not (o["until"] and o["until"] < today)]
+        rows = [{k: v for k, v in o.items() if k != "cities"} for o in mine] + old
+        rows.sort(key=lambda o: (o["key"], o["price"]))
+        path.write_text(json.dumps({"updated": today, "offers": rows}, ensure_ascii=False, separators=(",", ":")), "utf-8")
+
+
+def main():
+    import sources
+    stores = {s["id"]: s for s in json.loads((DOCS / "stores.json").read_text("utf-8"))}
+    all_cities = [c["id"] for c in json.loads((DOCS / "cities.json").read_text("utf-8"))]
+    today = datetime.date.today().isoformat()
+    offers, failed = [], set()
+    for src, fetch in sources.ALL.items():
+        try:
+            got = [o for o in (clean(r, stores, src) for r in fetch()) if o]
+            if not got:  # a changed page parses to nothing; treat it as broken, not as "no offers"
+                raise ValueError("no offers parsed")
+            offers += got
+            print(f"{src}: {len(got)} offers")
+        except Exception as e:  # one broken site must not stop the others
+            failed.add(src)
+            print(f"{src}: failed: {e}", file=sys.stderr)
+    write(offers, stores, all_cities, failed, today)
+
+
+if __name__ == "__main__":
+    main()

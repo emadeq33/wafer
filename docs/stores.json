@@ -1,0 +1,11 @@
+[
+  {"id": "panda", "ar": "بنده", "en": "Panda", "cities": "all"},
+  {"id": "othaim", "ar": "العثيم", "en": "Othaim", "cities": "all"},
+  {"id": "carrefour", "ar": "كارفور", "en": "Carrefour", "cities": "all"},
+  {"id": "lulu", "ar": "لولو", "en": "Lulu", "cities": "riyadh jeddah makkah taif yanbu dammam ahsa jubail hafr buraidah abha tabuk hail arar jazan najran bahah sakaka"},
+  {"id": "tamimi", "ar": "التميمي", "en": "Tamimi", "cities": "riyadh dammam ahsa jubail hafr jeddah makkah taif madinah yanbu tabuk"},
+  {"id": "danube", "ar": "الدانوب", "en": "Danube", "cities": "riyadh jeddah makkah taif dammam ahsa jubail hafr madinah yanbu"},
+  {"id": "bindawood", "ar": "بن داود", "en": "BinDawood", "cities": "jeddah makkah taif madinah yanbu riyadh"},
+  {"id": "sadhan", "ar": "السدحان", "en": "Al Sadhan", "cities": "riyadh"},
+  {"id": "raya", "ar": "الراية", "en": "Al Rayah", "cities": "jeddah makkah taif madinah yanbu tabuk abha jazan najran bahah"}
+]
