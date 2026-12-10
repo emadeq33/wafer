@@ -260,18 +260,18 @@ function drawBasket() {
   $('basketBtn').textContent = '🛒 السلة' + (basket.length ? ' (' + basket.length + ')' : '');
   if (!$('basketDlg').open) return;
   const groups = basketByStore();
-  let total = 0, text = '🛒 قائمة المقاضي\n';
+  let total = 0, text = '';
   const html = [...groups].map(([s, rows]) => {
     const sub = rows.reduce((t, r) => t + r.p * r.b.q, 0);
     total += sub;
-    text += '\nمن ' + s + ':\n' + rows.map(r => '• ' + r.b.n + (r.b.q > 1 ? ' ×' + r.b.q : '') + (r.p ? ' — ' + money(r.p * r.b.q) : '')).join('\n') + '\n';
+    // The message is only what to buy where: the store, then its items (no prices, no totals).
+    text += (text ? '\n\n' : '') + s + ':\n' + rows.map(r => '- ' + r.b.n + (r.b.q > 1 ? ' ×' + r.b.q : '')).join('\n');
     return '<section class="bstore"><h3>من ' + esc(s) + '</h3>' + rows.map(r =>
       '<div class="brow"><span>' + esc(r.b.n) + '</span><span class="qty"><button type="button" data-i="' + r.i + '" data-d="-1" aria-label="أنقص">−</button>' + r.b.q +
       '<button type="button" data-i="' + r.i + '" data-d="1" aria-label="زد">+</button></span><b>' + (r.p ? money(r.p * r.b.q) : '') + '</b>' +
       '<button type="button" class="del" data-i="' + r.i + '" aria-label="احذف">✕</button></div>').join('') +
       '<div class="muted">المجموع من ' + esc(s) + ': ' + money(sub) + '</div></section>';
   }).join('');
-  text += '\nالمجموع: ' + money(total);
   $('basketList').innerHTML = html || '<p class="muted">السلة فارغة. اضغط «＋ السلة» على أي منتج.</p>';
   $('basketTotal').textContent = basket.length ? 'المجموع: ' + money(total) : '';
   $('basketSend').hidden = !basket.length;
