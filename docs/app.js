@@ -14,15 +14,12 @@ const CATS = [
   ['care', 'عناية شخصية', 'شامبو|صابون|معجون|فرشاه|مزيل|كريم|حفاضات|مناديل|بلسم'],
   ['clean', 'منظفات', 'منظف|كلور|مسحوق|غسيل|معطر|جلي']
 ];
-let cities = [], stores = {}, offers = [], cat = 'all', brands = {}, city = '', shelf = null, shelfLoading = null;
-// Favourite brands per category, kept in this browser: {cat: [brand ids]}. A category with none picked shows every brand.
-let fav = JSON.parse(localStorage.getItem('wafer-fav') || '{}');
+let cities = [], stores = {}, offers = [], cat = 'all', city = '', shelf = null, shelfLoading = null;
 // Favourite products: "o:<key>" for an offer, "<store>:<page>" for each chain page of a shelf product
 // (a product keeps its pages when tomorrow's run joins it with another chain).
 let mine = new Set(JSON.parse(localStorage.getItem('wafer-mine') || '[]')), mineOnly = false;
 const shelfIds = it => Object.entries(it.u).map(([s, u]) => s + ':' + u);
 const heart = (ids, on) => '<button type="button" class="heart" data-ids="' + esc(ids.join('|')) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'إزالة من منتجاتي المفضلة' : 'إضافة إلى منتجاتي المفضلة') + '">' + (on ? '♥' : '♡') + '</button>';
-const allowed = o => { const f = fav[catOf(o)]; return !f || !f.length || f.includes(o.brand); };
 
 const catOf = o => o.cat || (CATS.find(c => c[2] && new RegExp(c[2]).test(o.key)) || ['other'])[0];
 // Same folding the job uses for "key": hamzas, ta marbuta, alef maqsura, diacritics, Arabic digits.
@@ -67,7 +64,6 @@ function render() {
   const groups = new Map();
   for (const o of offers) {
     if (cat !== 'all' && catOf(o) !== cat) continue;
-    if (!allowed(o)) continue; // hidden brands also drop out of the cheapest
     if (mineOnly && !mine.has('o:' + o.key)) continue;
     if (q && hitsIn(fold(o.name + ' ' + o.key), ts) < ts.length) continue;
     if (!groups.has(o.key)) groups.set(o.key, []);
@@ -140,15 +136,6 @@ function shelfHtml(q) {
   }).join('') };
 }
 
-function drawFav() {
-  const names = Object.fromEntries(CATS.map(c => [c[0], c[1]]));
-  $('favList').innerHTML = Object.entries(brands).map(([c, list]) =>
-    '<fieldset><legend>' + esc(names[c] || 'أخرى') + '</legend>' + list.map(b =>
-      '<label><input type="checkbox" data-cat="' + esc(c) + '" value="' + esc(b.id) + '"' + ((fav[c] || []).includes(b.id) ? ' checked' : '') + '> ' + esc(b.ar) + '</label>').join('') +
-    '</fieldset>').join('') || '<p class="muted">لا توجد ماركات في العروض الآن.</p>';
-  const n = Object.values(fav).reduce((a, l) => a + l.length, 0);
-  $('favBtn').textContent = 'ماركاتي المفضلة' + (n ? ' (' + n + ')' : '');
-}
 
 function drawCats() {
   $('cats').innerHTML = CATS.map(c => '<button type="button" data-c="' + c[0] + '" class="' + (c[0] === cat ? 'on' : '') + '" aria-pressed="' + (c[0] === cat) + '">' + c[1] + '</button>').join('');
@@ -168,7 +155,7 @@ async function loadCity(id) {
   render();
 }
 
-// Prices change twice a day: an open page checks every 30 minutes (and when it comes back to the front)
+// Prices change every 3 hours: an open page checks every 15 minutes (and when it comes back to the front)
 // and redraws with the new prices, so favourites never show yesterday's price.
 async function recheck() {
   if (document.hidden || !city) return;
@@ -179,13 +166,11 @@ async function recheck() {
     if ((r.headers.get('last-modified') || '') !== shelfStamp) loadShelf(true);
   } catch (e) { /* offline: keep what is shown */ }
 }
-setInterval(recheck, 30 * 60 * 1000);
+setInterval(recheck, 15 * 60 * 1000);
 document.addEventListener('visibilitychange', recheck);
 
 async function start() {
   [cities, stores] = await Promise.all([fetch('cities.json').then(r => r.json()), fetch('stores.json').then(r => r.json())]);
-  brands = await fetch('brands.json', { cache: 'no-cache' }).then(r => r.json()).then(d => d.cats, () => ({}));
-  drawFav();
   stores = Object.fromEntries(stores.map(s => [s.id, s]));
   $('cities').innerHTML = cities.map(c => '<button type="button" data-city="' + c.id + '">' + esc(c.ar) + '</button>').join('');
   drawCats();
@@ -196,7 +181,6 @@ $('cities').onclick = e => { const b = e.target.closest('[data-city]'); if (b) {
 $('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { cat = b.dataset.c; drawCats(); render(); } };
 $('pick').onclick = () => $('dlg').showModal();
 let typing; $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 150); };
-$('favBtn').onclick = () => $('favDlg').showModal();
 const drawMine = () => { $('mineBtn').textContent = mineOnly ? 'كل المنتجات' : '♥ منتجاتي المفضلة'; $('mineBtn').setAttribute('aria-pressed', mineOnly); };
 $('mineBtn').onclick = () => { mineOnly = !mineOnly; drawMine(); render(); };
 $('list').addEventListener('click', e => {
@@ -208,11 +192,4 @@ $('list').addEventListener('click', e => {
   drawMine(); render();
 });
 drawMine();
-$('favList').onchange = e => {
-  const c = e.target.dataset.cat;
-  fav[c] = [...$('favList').querySelectorAll('input[data-cat="' + c + '"]:checked')].map(i => i.value);
-  if (!fav[c].length) delete fav[c];
-  localStorage.setItem('wafer-fav', JSON.stringify(fav));
-  drawFav(); render();
-};
 start();

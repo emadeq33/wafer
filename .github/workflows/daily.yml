@@ -1,8 +1,11 @@
 name: daily offers
 on:
   schedule:
-    - cron: "0 3,15 * * *"   # 06:00 and 18:00 Riyadh time
+    - cron: "0 */3 * * *"   # every 3 hours: the stores' sites cannot be read from the visitor's browser, so this is how fresh prices get
   workflow_dispatch:
+concurrency:   # a run still going when the next starts: the next waits instead of both writing
+  group: prices
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:

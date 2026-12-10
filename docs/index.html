@@ -35,9 +35,7 @@ a{color:var(--blue)}
 #where{color:#dfe6f5}
 dialog{border:none;border-radius:16px;max-width:420px;width:92%}
 dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
-fieldset{border:1px solid #dde;border-radius:10px;margin:8px 0}
-fieldset label{display:inline-flex;gap:4px;align-items:center;margin:4px 8px}
-#favBtn,#mineBtn{margin-top:8px}
+#mineBtn{margin-top:8px}
 .heart{float:left;border:0;background:none;color:#d92d20;font-size:1.4rem;line-height:1;padding:0 4px}
 </style>
 </head>
@@ -45,8 +43,6 @@ fieldset label{display:inline-flex;gap:4px;align-items:center;margin:4px 8px}
 <header><h1>وفر</h1><span id="where"></span><button id="pick" type="button">تغيير المدينة</button></header>
 <main>
   <input id="q" type="search" placeholder="ابحث عن صنف، مثل: حليب ندى" aria-label="بحث">
-  <p class="muted note">العروض من نشرات المحلات عبر D4D، والبحث يشمل أيضًا أسعار الرف في مواقع المتاجر. تُحدَّث يوميًا. أسعار النشرات مقروءة آليًا من الصورة، فراجع النشرة قبل الشراء.</p>
-  <button id="favBtn" type="button">ماركاتي المفضلة</button>
   <button id="mineBtn" type="button" aria-pressed="false">منتجاتي المفضلة</button>
   <div class="cats" id="cats" role="group" aria-label="الفئات"></div>
   <p id="info" class="muted"></p>
@@ -54,7 +50,6 @@ fieldset label{display:inline-flex;gap:4px;align-items:center;margin:4px 8px}
   <div class="grid" id="list"></div>
 </main>
 <dialog id="dlg" aria-labelledby="dlgt"><h2 id="dlgt">اختر مدينتك</h2><p class="muted">نعرض لك محلات مدينتك وأسعارها فقط.</p><div class="cities" id="cities"></div></dialog>
-<dialog id="favDlg" aria-labelledby="favT"><h2 id="favT">ماركاتي المفضلة</h2><p class="muted">اختر ما تفضّله في أي فئة، فتُخفى باقي الشركات فيها ويُحسب «الأرخص» من اختياراتك فقط. الفئة التي لا تختار فيها شيئًا تظهر كلها.</p><div id="favList"></div><form method="dialog"><button>تم</button></form></dialog>
 <!-- Fresh app.js on every visit (11 KB) so updates show without a hard refresh. -->
 <script>document.body.appendChild(Object.assign(document.createElement('script'), { src: 'app.js?v=' + Date.now() }))</script>
 </body>
