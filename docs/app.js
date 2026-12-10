@@ -21,7 +21,9 @@ const allowed = o => { const f = fav[catOf(o)]; return !f || !f.length || f.incl
 
 const catOf = o => o.cat || (CATS.find(c => c[2] && new RegExp(c[2]).test(o.key)) || ['other'])[0];
 // Same folding the job uses for "key": hamzas, ta marbuta, alef maqsura, diacritics, Arabic digits.
-const fold = s => String(s).toLowerCase().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+const fold = s => String(s).toLowerCase().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  // Common spelling slips: hamza seats, ظ/ض, ذ/ز, ث/س, doubled letters.
+  .replace(/ئ/g, 'ي').replace(/ؤ/g, 'و').replace(/ء/g, '').replace(/ظ/g, 'ض').replace(/ذ/g, 'ز').replace(/ث/g, 'س').replace(/(.)\1+/g, '$1');
 // Words people type for the same thing; stores spell names differently (ماء/مياه/مياة) and some list English only.
 const SYN = [['ماء', 'مياه', 'مويه', 'water'], ['رز', 'ارز', 'rice'], ['دجاج', 'فراخ', 'chicken'], ['شاي', 'tea'], ['قهوه', 'coffee'],
   ['زيت', 'oil'], ['سكر', 'sugar'], ['عصير', 'juice'], ['بيض', 'egg'], ['خبز', 'bread'], ['صابون', 'soap'], ['مناديل', 'محارم', 'tissue'],
@@ -29,7 +31,18 @@ const SYN = [['ماء', 'مياه', 'مويه', 'water'], ['رز', 'ارز', 'ri
 // Each typed word becomes its alternatives: synonyms, and the word without "ال".
 const alts = w => [...new Set([w, ...(w.length > 3 && w.startsWith('ال') ? [w.slice(2)] : []), ...(SYN.find(g => g.includes(w.replace(/^ال/, ''))) || [])])];
 const terms = q => fold(q).split(/\s+/).filter(Boolean).map(alts);
-const hitsIn = (k, ts) => ts.filter(a => a.some(w => k.includes(w))).length;
+// One letter added, dropped or changed (words of 4+ letters), for the fuzzy pass only.
+const near = (a, b) => {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+};
+const hitsIn = (k, ts, fz) => ts.filter(a => a.some(w => k.includes(w) || (fz && w.length > 3 && k.split(' ').some(x => near(x, w))))).length;
 const money = n => n.toFixed(2).replace(/\.00$/, '') + ' ر.س';
 const storeName = o => stores[o.store] ? stores[o.store].ar : (o.sn || o.store);
 
@@ -39,7 +52,7 @@ function render() {
   for (const o of offers) {
     if (cat !== 'all' && catOf(o) !== cat) continue;
     if (!allowed(o)) continue; // hidden brands also drop out of the cheapest
-    if (q && hitsIn(fold(o.name) + ' ' + o.key, ts) < ts.length) continue;
+    if (q && hitsIn(fold(o.name + ' ' + o.key), ts) < ts.length) continue;
     if (!groups.has(o.key)) groups.set(o.key, []);
     groups.get(o.key).push(o);
   }
@@ -73,10 +86,10 @@ function loadShelf() {
 const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/' };
 const here = s => !stores[s] || stores[s].cities === 'all' || stores[s].cities.split(' ').includes(city);
 function shelfHtml(q) {
-  const ts = terms(q), find = need => {
+  const ts = terms(q), find = (need, fz) => {
     const out = [];
     for (const it of shelf) {
-      if (hitsIn(it.k, ts) < need) continue;
+      if (hitsIn(it.k, ts, fz) < need) continue;
       const rows = Object.entries(it.p).filter(([s]) => here(s)).sort((a, b) => a[1][0] - b[1][0]);
       if (rows.length) out.push({ it, rows });
     }
@@ -84,6 +97,7 @@ function shelfHtml(q) {
   };
   // Nothing has every word: show what has all but one (a typo or an extra word should not hide the product).
   let hits = find(ts.length);
+  if (!hits.length) hits = find(ts.length, true); // still nothing: allow a one-letter typo
   if (!hits.length && ts.length > 1) hits = find(ts.length - 1);
   // Products sold by more chains first (a real comparison), then the shorter name (closer to what was typed).
   hits.sort((a, b) => b.rows.length - a.rows.length || a.it.n.length - b.it.n.length);
