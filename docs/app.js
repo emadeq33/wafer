@@ -195,9 +195,13 @@ $('list').addEventListener('click', e => {
   saveMine();
   drawMine(); render();
   // First like without an account: offer a name and password so the list follows the person to other devices.
-  if (on && window.cloud && cloud.ready && !cloud.user && !localStorage.getItem('wafer-asked')) { localStorage.setItem('wafer-asked', '1'); $('acct').showModal(); }
+  if (on) askAccount();
 });
 // Account (cloud.js): the list is kept on this device and, when signed in, in the person's own record.
+// First like or first basket item without an account: offer a name and password once, so both follow the person to any device.
+function askAccount() {
+  if (window.cloud && cloud.ready && !cloud.user && !localStorage.getItem('wafer-asked')) { localStorage.setItem('wafer-asked', '1'); $('acct').showModal(); }
+}
 function saveMine() {
   localStorage.setItem('wafer-mine', JSON.stringify([...mine]));
   if (window.cloud && cloud.user) cloud.save({ mine: [...mine] }).catch(() => {});
@@ -241,6 +245,7 @@ function addToBasket(ids, n) {
   const key = ids.join('|'), b = basket.find(x => x.ids.join('|') === key);
   if (b) b.q++; else basket.push({ ids, n, q: 1 });
   saveBasket();
+  askAccount();
 }
 // Today's price of a basket item at each store of this city, from the offers and the shelf catalogue.
 function pricesOf(ids) {
