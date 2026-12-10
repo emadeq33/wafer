@@ -1,7 +1,7 @@
 name: daily offers
 on:
   schedule:
-    - cron: "0 3 * * *"   # 06:00 Riyadh time
+    - cron: "0 3,15 * * *"   # 06:00 and 18:00 Riyadh time
   workflow_dispatch:
 permissions:
   contents: write

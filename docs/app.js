@@ -103,8 +103,9 @@ const shelfCat = it => {
   return x === 'produce' ? 'other' : x;
 };
 // Everyday shelf prices of the whole catalogue (shelf.json), loaded the first time someone searches.
-function loadShelf() {
-  shelfLoading = shelfLoading || fetch('shelf.json').then(r => r.json()).then(d => {
+let shelfStamp = '';
+function loadShelf(fresh) {
+  shelfLoading = (!fresh && shelfLoading) || fetch('shelf.json', fresh ? { cache: 'reload' } : {}).then(r => (shelfStamp = r.headers.get('last-modified') || '', r.json())).then(d => {
     // The chain's own category (it.c) helps both the search and the category buttons.
     shelf = d.items.map(it => (it.k = fold(it.n + ' ' + it.br + ' ' + it.b + ' ' + it.c), it.cat = shelfCat(it), it));
     render();
@@ -166,6 +167,20 @@ async function loadCity(id) {
   } catch (e) { offers = []; }
   render();
 }
+
+// Prices change twice a day: an open page checks every 30 minutes (and when it comes back to the front)
+// and redraws with the new prices, so favourites never show yesterday's price.
+async function recheck() {
+  if (document.hidden || !city) return;
+  loadCity(city);
+  if (!shelf) return;
+  try {
+    const r = await fetch('shelf.json', { method: 'HEAD', cache: 'no-cache' });
+    if ((r.headers.get('last-modified') || '') !== shelfStamp) loadShelf(true);
+  } catch (e) { /* offline: keep what is shown */ }
+}
+setInterval(recheck, 30 * 60 * 1000);
+document.addEventListener('visibilitychange', recheck);
 
 async function start() {
   [cities, stores] = await Promise.all([fetch('cities.json').then(r => r.json()), fetch('stores.json').then(r => r.json())]);
