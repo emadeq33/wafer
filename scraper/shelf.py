@@ -19,13 +19,18 @@ UA = "Mozilla/5.0 (compatible; WaferBot/1.0)"
 MAX_SECONDS = 85 * 60  # stop fetching after this and keep the last run's prices for the rest
 
 
-def _get(url, tries=3):
+ERRORS = {}  # why pages failed, for the run log: {"429": n, "timeout": n}
+
+
+def _get(url, tries=3, wait=0.5):
     for i in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=30) as r:
                 return r.read().decode("utf-8", "ignore")
-        except Exception:
-            time.sleep(0.5 * (i + 1))
+        except Exception as e:
+            why = str(getattr(e, "code", "") or type(e).__name__)
+            ERRORS[why] = ERRORS.get(why, 0) + 1
+            time.sleep(wait * (i + 1))
     return None
 
 
@@ -164,11 +169,16 @@ def collect(chains=CHAINS, workers=10, limit=None, deadline=None):
     got, lock = {}, threading.Lock()
     stop = time.time() + (deadline or MAX_SECONDS)
 
-    def one(job):
+    failed = []
+
+    def one(job, slow=False):
         url, parse = job
         if time.time() > stop:
             return
-        html = _get(url)
+        html = _get(url, tries=4, wait=5) if slow else _get(url)
+        if not html:
+            failed.append(job)
+            return
         try:
             rows = parse(html, url) if html else None
         except Exception:
@@ -179,6 +189,14 @@ def collect(chains=CHAINS, workers=10, limit=None, deadline=None):
 
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(one, jobs))
+    # Pages a site refused under load: once more, slowly (two at a time, longer waits).
+    again, failed[:] = failed[:], []
+    with ThreadPoolExecutor(2) as ex:
+        list(ex.map(lambda j: one(j, True), again))
+    per = {}
+    for r in got.values():
+        per[r["store"]] = per.get(r["store"], 0) + 1
+    print(f"shelf: read {per}, retried {len(again)}, still failed {len(failed)}, errors {ERRORS}")
     return got
 
 
