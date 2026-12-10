@@ -198,7 +198,74 @@ def merge(rows, old=()):
             it[f] = it[f] or r[f]
         if r["store"] == "panda" or not it["n"]:  # Panda's names are the cleanest Arabic
             it["n"] = r["n"]
-    return sorted(items.values(), key=lambda it: it["n"])
+    return sorted(same_name(list(items.values())), key=lambda it: it["n"])
+
+
+_FILLER = {"عبوه", "حبه", "علبه", "كيس", "زجاجه", "قطعه", "عرض", "جديد", "من", "مع", "و"}
+
+
+def _words(name):
+    """The Arabic words of a name (no numbers, units, English or filler), "ال" dropped: the product, not the label."""
+    from wafer import loose
+    out = set()
+    for w in re.findall(r"[\u0621-\u064a]+", loose(name)):
+        w = w[2:] if w.startswith("ال") and len(w) > 4 else w
+        if w not in _FILLER and len(w) > 1 and w not in ("مل", "لتر", "جم", "جرام", "غرام", "كجم", "كيلو", "ل", "غ"):
+            out.add(w)
+    return out
+
+
+def same_name(items):
+    """Joins items that are one product listed without a shared barcode (HungerStation has none, chains word it
+    differently): same numbers in the name (size, pack count), same first letters, and one name's words inside the
+    other's (or most words shared). Never joins two items of the same chain, so variants stay apart."""
+    from wafer import loose, size_of
+    groups = {}
+    for i, it in enumerate(items):
+        size = size_of(it["n"])
+        w = _words(it["n"])
+        if not size[0] or len(w) < 2:
+            continue
+        nums = tuple(sorted(set(re.findall(r"\d+(?:\.\d+)?", loose(it["n"])))))
+        first = re.search(r"[\u0621-\u064a]{3}", loose(it["n"]))
+        if first:
+            groups.setdefault((size, nums, first.group(0)), []).append((i, w))
+    parent = list(range(len(items)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    stores = [set(it["p"]) for it in items]
+    for members in groups.values():
+        pairs = []
+        for x in range(len(members)):
+            for y in range(x + 1, len(members)):
+                (i, a), (j, b) = members[x], members[y]
+                shared = len(a & b)
+                if (shared == min(len(a), len(b)) and shared >= 3) or shared / len(a | b) >= 0.7:
+                    pairs.append((shared / len(a | b), i, j))
+        for _, i, j in sorted(pairs, reverse=True):  # closest names first
+            ri, rj = root(i), root(j)
+            if ri != rj and not stores[ri] & stores[rj]:
+                parent[rj] = ri
+                stores[ri] |= stores[rj]
+    out = {}
+    for i, it in enumerate(items):
+        r = root(i)
+        if r not in out:
+            out[r] = it
+            continue
+        t = out[r]
+        t["p"].update(it["p"])
+        t["u"].update(it["u"])
+        for f in ("b", "br", "c", "i"):
+            t[f] = t[f] or it[f]
+        if "panda" in it["p"]:
+            t["n"] = it["n"]
+    return list(out.values())
 
 
 PREFIX = {"panda": "https://panda.sa/ar/p/", "tamimi": "https://www.tamimimarkets.com/products/",

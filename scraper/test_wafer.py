@@ -96,5 +96,15 @@ class Wafer(unittest.TestCase):
         r = shelf.parse_hungerstation(hs, "https://hungerstation.com/sa-ar/hmarket/product/%d8%ad-8PB")
         self.assertEqual((r["price"], r["url"]), (12.5, "https://hungerstation.com/sa-ar/hmarket/product/ح-8PB"))
 
+    def test_shelf_same_name_join(self):
+        import shelf
+        it = lambda s, n, p: {"b": "", "n": n, "br": "", "c": "", "i": "", "p": {s: [p, 0]}, "u": {s: s + n}}
+        got = shelf.same_name([it("hungerstation", "نادك زيت زيتون بكر ممتاز عضوي 1لتر", 54.01),
+                               it("panda", "نادك زيت زيتون عضوي بكر ممتاز عصرة أولى عبوة 1لتر", 70.5),
+                               it("panda", "نادك زيت زيتون عضوي بكر ممتاز 4لتر", 272.99),   # other size
+                               it("ninja", "ندى زبادي يوناني 3×160 جم", 9.5),
+                               it("hungerstation", "ندى زبادي يوناني 6×160 جم", 18)])          # other pack
+        self.assertEqual(sorted(len(x["p"]) for x in got), [1, 1, 1, 2])
+
 if __name__ == "__main__":
     unittest.main()
