@@ -52,6 +52,7 @@ fieldset label{display:inline-flex;gap:4px;align-items:center;margin:4px 8px}
 </main>
 <dialog id="dlg" aria-labelledby="dlgt"><h2 id="dlgt">اختر مدينتك</h2><p class="muted">نعرض لك محلات مدينتك وأسعارها فقط.</p><div class="cities" id="cities"></div></dialog>
 <dialog id="favDlg" aria-labelledby="favT"><h2 id="favT">ماركاتي المفضلة</h2><p class="muted">اختر ما تفضّله في أي فئة، فتُخفى باقي الشركات فيها ويُحسب «الأرخص» من اختياراتك فقط. الفئة التي لا تختار فيها شيئًا تظهر كلها.</p><div id="favList"></div><form method="dialog"><button>تم</button></form></dialog>
-<script src="app.js"></script>
+<!-- Fresh app.js on every visit (11 KB) so updates show without a hard refresh. -->
+<script>document.body.appendChild(Object.assign(document.createElement('script'), { src: 'app.js?v=' + Date.now() }))</script>
 </body>
 </html>
