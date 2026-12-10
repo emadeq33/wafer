@@ -35,7 +35,8 @@ def _get(url, tries=3, wait=0.5):
 
 
 def _locs(url):
-    return re.findall(r"<loc>(.*?)</loc>", _get(url) or "")
+    # A product list is the whole chain: wait longer for it than for one product page.
+    return re.findall(r"<loc>(.*?)</loc>", _get(url, tries=5, wait=10) or "")
 
 
 def barcode(s):
@@ -180,7 +181,7 @@ CHAINS = {"ninja": (ninja_urls, parse_ninja), "hungerstation": (hungerstation_ur
           "noon": (noon_urls, parse_noon), "panda": (panda_urls, parse_panda), "tamimi": (tamimi_urls, parse_tamimi)}
 
 
-def collect(chains=CHAINS, workers=16, limit=None, deadline=None):
+def collect(chains=CHAINS, workers=8, limit=None, deadline=None):
     """{product url: parsed product} for every chain; products whose page could not be read are simply missing.
     A parser returns one product, or a list when the page lists many (Ninja brand pages)."""
     jobs = []
@@ -220,18 +221,30 @@ def collect(chains=CHAINS, workers=16, limit=None, deadline=None):
     return got
 
 
-def merge(rows, old=()):
+KEEP_DAYS = 3  # a price not read again for this long is dropped (a chain that blocks us must not show stale prices)
+
+
+def _day(today):
+    import datetime
+    return (datetime.date.fromisoformat(today) - datetime.date(2020, 1, 1)).days if today else 0
+
+
+def merge(rows, old=(), today=None):
     """Items, one per product: rows with the same barcode share an item; the rest stay one item per chain page.
-    old: items from the last run; a chain page missing from rows keeps its old price."""
-    seen = {r["url"] for r in rows}
-    rows = list(rows) + [dict(store=s, b=it["b"], n=it["n"], e=it.get("e", ""), br=it["br"], c=it["c"], i=it["i"], price=pr[0], was=pr[1] or None, url=it["u"][s])
-                         for it in old for s, pr in it["p"].items() if it["u"].get(s) and it["u"][s] not in seen]
+    old: items from the last run; a chain page missing from rows keeps its old price for KEEP_DAYS.
+    Each price is [price, was|0, day read] (day = days since 2020-01-01)."""
+    seen, now = {r["url"] for r in rows}, _day(today)
+    rows = [dict(r, day=now) for r in rows] + [
+        dict(store=s, b=it["b"], n=it["n"], e=it.get("e", ""), br=it["br"], c=it["c"], i=it["i"], price=pr[0], was=pr[1] or None, url=it["u"][s],
+             day=pr[2] if len(pr) > 2 else now)
+        for it in old for s, pr in it["p"].items() if it["u"].get(s) and it["u"][s] not in seen]
+    rows = [r for r in rows if not now or now - r["day"] <= KEEP_DAYS]
     items = {}
     for r in rows:
         key = r["b"] or r["url"]
         it = items.setdefault(key, {"b": r["b"], "n": r["n"], "e": "", "br": r["br"], "c": r["c"], "i": r["i"], "p": {}, "u": {}})
         it["e"] = max(it["e"], r.get("e") or _latin(r["n"]), key=len)
-        it["p"][r["store"]] = [r["price"], r["was"] or 0]
+        it["p"][r["store"]] = [r["price"], r["was"] or 0, r["day"]]
         it["u"][r["store"]] = r["url"]
         for f in ("br", "c", "i"):  # fill what the first chain did not have
             it[f] = it[f] or r[f]
@@ -366,6 +379,6 @@ def run(path, today, collect_fn=collect):
     got = collect_fn()
     if not got:
         return 0
-    items = pack(merge(list(got.values()), old))
+    items = pack(merge(list(got.values()), old, today))
     path.write_text(json.dumps({"updated": today, "items": items}, ensure_ascii=False, separators=(",", ":")), "utf-8")
     return len(got)

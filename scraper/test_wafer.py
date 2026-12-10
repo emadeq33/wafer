@@ -29,12 +29,16 @@ class Wafer(unittest.TestCase):
         import shelf
         rows = [{"store": "panda", "b": shelf.barcode("06281016100110"), "n": "تي شوب بسكويت", "br": "", "c": "", "i": "", "price": 2.0, "was": None, "url": shelf.PREFIX["panda"] + "a"},
                 {"store": "tamimi", "b": shelf.barcode("6281016100110"), "n": "Teashop", "br": "", "c": "", "i": "", "price": 1.5, "was": 2.0, "url": shelf.PREFIX["tamimi"] + "b"}]
-        items = shelf.merge(rows)
+        items = shelf.merge(rows, today="2026-12-10")
+        d = shelf._day("2026-12-10")
         self.assertEqual(len(items), 1)  # same barcode, leading zero ignored
-        self.assertEqual(items[0]["p"], {"panda": [2.0, 0], "tamimi": [1.5, 2.0]})
-        # next day Tamimi's page fails: its old price stays, Panda's is replaced
-        new = shelf.merge([dict(rows[0], price=2.5)], shelf.unpack(shelf.pack(items)))
-        self.assertEqual(new[0]["p"], {"panda": [2.5, 0], "tamimi": [1.5, 2.0]})
+        self.assertEqual(items[0]["p"], {"panda": [2.0, 0, d], "tamimi": [1.5, 2.0, d]})
+        # next day Tamimi's page fails: its old price stays (with its old day), Panda's is replaced
+        new = shelf.merge([dict(rows[0], price=2.5)], shelf.unpack(shelf.pack(items)), today="2026-12-11")
+        self.assertEqual(new[0]["p"], {"panda": [2.5, 0, d + 1], "tamimi": [1.5, 2.0, d]})
+        # four days without reading Tamimi: its price is dropped
+        late = shelf.merge([dict(rows[0], price=2.5)], shelf.unpack(shelf.pack(new)), today="2026-12-14")
+        self.assertEqual(set(late[0]["p"]), {"panda"})
         self.assertEqual(shelf.barcode("abc"), "")
         self.assertEqual(shelf._unescape("Honey \u0026 Almond"), "Honey & Almond")
 

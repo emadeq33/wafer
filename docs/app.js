@@ -275,7 +275,10 @@ function drawBasket() {
   $('basketList').innerHTML = html || '<p class="muted">السلة فارغة. اضغط «＋ السلة» على أي منتج.</p>';
   $('basketTotal').textContent = basket.length ? 'المجموع: ' + money(total) : '';
   $('basketSend').hidden = !basket.length;
-  $('basketSend').href = 'https://wa.me/?text=' + encodeURIComponent(text);
+  // Phone: wa.me goes straight into the app. Computer: wa.me shows a "Share on WhatsApp" page, so open the installed app directly.
+  const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  $('basketSend').href = (phone ? 'https://wa.me/?text=' : 'whatsapp://send?text=') + encodeURIComponent(text);
+  $('basketSend').target = phone ? '_blank' : '_self';
 }
 $('basketBtn').onclick = () => { if (!shelf) loadShelf(); $('basketDlg').showModal(); drawBasket(); };
 $('basketList').onclick = e => {
