@@ -31,13 +31,14 @@ if (CONFIG) {
       await updateProfile(c.user, { displayName: name.trim() });
     } else await signInWithEmailAndPassword(auth, await email(name), pass);
   };
-  cloud.save = list => auth.currentUser && setDoc(mineDoc(), { mine: list });
+  // part: {mine: [...]} or {basket: [...]}; merge keeps the other part of the record.
+  cloud.save = part => auth.currentUser && setDoc(mineDoc(), part, { merge: true });
   cloud.logout = () => signOut(auth);
   onAuthStateChanged(auth, async u => {
     cloud.user = u;
-    let list = [];
-    if (u) try { list = ((await getDoc(mineDoc())).data() || {}).mine || []; } catch (e) { /* offline: keep this device's list */ }
-    cloud.last = [u ? u.displayName || '' : null, list]; // app.js may load after this: it reads cloud.last
+    let data = {};
+    if (u) try { data = (await getDoc(mineDoc())).data() || {}; } catch (e) { /* offline: keep this device's lists */ }
+    cloud.last = [u ? u.displayName || '' : null, data]; // app.js may load after this: it reads cloud.last
     window.onCloud && window.onCloud(...cloud.last);
   });
 }

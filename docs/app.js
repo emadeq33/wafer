@@ -200,17 +200,19 @@ $('list').addEventListener('click', e => {
 // Account (cloud.js): the list is kept on this device and, when signed in, in the person's own record.
 function saveMine() {
   localStorage.setItem('wafer-mine', JSON.stringify([...mine]));
-  if (window.cloud && cloud.user) cloud.save([...mine]).catch(() => {});
+  if (window.cloud && cloud.user) cloud.save({ mine: [...mine] }).catch(() => {});
 }
-window.onCloud = (name, list) => {
+window.onCloud = (name, data) => {
   $('acctBtn').hidden = false;
   $('acctBtn').textContent = name === null ? 'دخول' : '👤 ' + (name || $('uName').value.trim()) + ' · خروج'; // a new account has no name on the first call
   if (name === null) return;
-  list.forEach(x => mine.add(x)); // this device's likes join the saved ones
-  saveMine(); drawMine(); render();
+  (data.mine || []).forEach(x => mine.add(x)); // this device's likes join the saved ones
+  // Same for the basket: saved items first, then this device's items not already in it.
+  const have = new Set((data.basket || []).map(b => b.ids.join('|')));
+  basket = (data.basket || []).concat(basket.filter(b => !have.has(b.ids.join('|'))));
+  saveMine(); saveBasket(); drawMine(); render();
   if ($('acct').open) $('acct').close();
 };
-if (window.cloud && cloud.last) onCloud(...cloud.last);
 $('acctBtn').onclick = () => cloud.user ? cloud.logout() : $('acct').showModal();
 $('acctSkip').onclick = () => $('acct').close();
 $('acctForm').onsubmit = async e => {
@@ -230,7 +232,11 @@ drawMine();
 // Saved on this device: [{ids, n, q, last: {store name: price}}]; "last" keeps a price when an offer has ended.
 let basket = JSON.parse(localStorage.getItem('wafer-basket') || '[]'), shelfIndex = null;
 const addBtn = (ids, n) => '<button type="button" class="add" data-ids="' + esc(ids.join('|')) + '" data-n="' + esc(n) + '">＋ السلة</button>';
-const saveBasket = () => { localStorage.setItem('wafer-basket', JSON.stringify(basket)); drawBasket(); };
+const saveBasket = () => {
+  localStorage.setItem('wafer-basket', JSON.stringify(basket));
+  if (window.cloud && cloud.user) cloud.save({ basket }).catch(() => {});
+  drawBasket();
+};
 function addToBasket(ids, n) {
   const key = ids.join('|'), b = basket.find(x => x.ids.join('|') === key);
   if (b) b.q++; else basket.push({ ids, n, q: 1 });
@@ -290,4 +296,6 @@ $('basketList').onclick = e => {
 };
 $('basketClear').onclick = () => { basket = []; saveBasket(); };
 drawBasket();
+// Signed in before this file loaded: apply it now that the favourites and the basket exist.
+if (window.cloud && cloud.last) onCloud(...cloud.last);
 start();
