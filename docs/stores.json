@@ -64,5 +64,11 @@
   "ar": "هنقرستيشن",
   "en": "HungerStation",
   "cities": "all"
+ },
+ {
+  "id": "noon",
+  "ar": "نون دقائق",
+  "en": "noon Minutes",
+  "cities": "all"
  }
 ]

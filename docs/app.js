@@ -107,12 +107,12 @@ let shelfStamp = '';
 function loadShelf(fresh) {
   shelfLoading = (!fresh && shelfLoading) || fetch('shelf.json', { cache: fresh ? 'reload' : 'no-cache' }).then(r => (shelfStamp = r.headers.get('last-modified') || '', r.json())).then(d => {
     // The chain's own category (it.c) helps both the search and the category buttons.
-    shelf = d.items.map(it => (it.k = fold(it.n + ' ' + it.br + ' ' + it.b + ' ' + it.c), it.cat = shelfCat(it), it));
+    shelf = d.items.map(it => (it.k = fold(it.n + ' ' + (it.e || '') + ' ' + it.br + ' ' + it.b + ' ' + it.c), it.cat = shelfCat(it), it));
     render();
   }, () => { shelf = []; });
   return shelfLoading;
 }
-const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/', ninja: 'https://ananinja.com/sa/ar/product/', hungerstation: 'https://hungerstation.com/sa-ar/hmarket/product/' };
+const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/', ninja: 'https://ananinja.com/sa/ar/product/', hungerstation: 'https://hungerstation.com/sa-ar/hmarket/product/', noon: 'https://minutes.noon.com/saudi-ar/now-product/' };
 const here = s => !stores[s] || stores[s].cities === 'all' || stores[s].cities.split(' ').includes(city);
 function shelfHtml(q) {
   const ts = terms(q), find = (need, fz) => {

@@ -16,7 +16,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 UA = "Mozilla/5.0 (compatible; WaferBot/1.0)"
-MAX_SECONDS = 85 * 60  # stop fetching after this and keep the last run's prices for the rest
+MAX_SECONDS = 100 * 60  # stop fetching after this and keep the last run's prices for the rest
 
 
 ERRORS = {}  # why pages failed, for the run log: {"429": n, "timeout": n}
@@ -135,6 +135,26 @@ def ninja_urls():
     return [u for u in re.findall(r"<loc>(.*?)</loc>", xml) if "/sa/ar/brand/" in u]
 
 
+def parse_noon(html, url):
+    m = next((t for t in re.findall(r'application/ld\+json[^>]*>(.*?)</script>', html, re.S) if '"Product"' in t), None)
+    if not m:
+        return None
+    d = json.loads(m)
+    price = _num((d.get("offers") or {}).get("price"))
+    if not price or not d.get("name"):
+        return None
+    return {"store": "noon", "b": "", "n": d["name"], "br": (d.get("brand") or {}).get("name", ""), "c": "", "i": "",
+            "price": price, "was": None, "url": url}
+
+
+def noon_urls():
+    """noon Minutes (quick delivery): every Saudi Arabic product page in its sitemaps."""
+    out = set()
+    for sm in _locs("https://f.nooncdn.com/noon-cdn/s/app/minutes-web/sitemap-index.xml"):
+        out.update(re.findall(r'https://minutes\.noon\.com/saudi-ar/now-product/[^"<\s]+', _get(sm) or ""))
+    return sorted(out)
+
+
 def hungerstation_urls():
     return _locs("https://hungerstation.com/sitemaps/sa-ar/hmarket/products.xml")
 
@@ -157,10 +177,10 @@ def tamimi_urls():
 
 # Smaller chains first: if the time limit cuts the run, the big ones keep last run's prices for what was not read.
 CHAINS = {"ninja": (ninja_urls, parse_ninja), "hungerstation": (hungerstation_urls, parse_hungerstation),
-          "panda": (panda_urls, parse_panda), "tamimi": (tamimi_urls, parse_tamimi)}
+          "noon": (noon_urls, parse_noon), "panda": (panda_urls, parse_panda), "tamimi": (tamimi_urls, parse_tamimi)}
 
 
-def collect(chains=CHAINS, workers=10, limit=None, deadline=None):
+def collect(chains=CHAINS, workers=16, limit=None, deadline=None):
     """{product url: parsed product} for every chain; products whose page could not be read are simply missing.
     A parser returns one product, or a list when the page lists many (Ninja brand pages)."""
     jobs = []
@@ -204,19 +224,37 @@ def merge(rows, old=()):
     """Items, one per product: rows with the same barcode share an item; the rest stay one item per chain page.
     old: items from the last run; a chain page missing from rows keeps its old price."""
     seen = {r["url"] for r in rows}
-    rows = list(rows) + [dict(store=s, b=it["b"], n=it["n"], br=it["br"], c=it["c"], i=it["i"], price=pr[0], was=pr[1] or None, url=it["u"][s])
+    rows = list(rows) + [dict(store=s, b=it["b"], n=it["n"], e=it.get("e", ""), br=it["br"], c=it["c"], i=it["i"], price=pr[0], was=pr[1] or None, url=it["u"][s])
                          for it in old for s, pr in it["p"].items() if it["u"].get(s) and it["u"][s] not in seen]
     items = {}
     for r in rows:
         key = r["b"] or r["url"]
-        it = items.setdefault(key, {"b": r["b"], "n": r["n"], "br": r["br"], "c": r["c"], "i": r["i"], "p": {}, "u": {}})
+        it = items.setdefault(key, {"b": r["b"], "n": r["n"], "e": "", "br": r["br"], "c": r["c"], "i": r["i"], "p": {}, "u": {}})
+        it["e"] = max(it["e"], r.get("e") or _latin(r["n"]), key=len)
         it["p"][r["store"]] = [r["price"], r["was"] or 0]
         it["u"][r["store"]] = r["url"]
         for f in ("br", "c", "i"):  # fill what the first chain did not have
             it[f] = it[f] or r[f]
         if r["store"] == "panda" or not it["n"]:  # Panda's names are the cleanest Arabic
             it["n"] = r["n"]
-    return sorted(same_name(list(items.values())), key=lambda it: it["n"])
+    out = same_name(list(items.values()))
+    from brands import BY_ID, brand_of
+    from wafer import loose
+    for it in out:
+        # English words to search by, when the shown (Arabic) name has none: another chain's English name, else the brand's.
+        if _latin(it["n"]):
+            it["e"] = ""
+        elif not it["e"] and brand_of(it["n"], loose):
+            it["e"] = BY_ID[brand_of(it["n"], loose)][1]
+        if not it["e"]:
+            del it["e"]
+    return sorted(out, key=lambda it: it["n"])
+
+
+def _latin(name):
+    """The English part of a mixed name ("المراعي حليب Almarai Milk 1L" -> "Almarai Milk 1L"); "" when there is none."""
+    s = " ".join(re.sub(r"[^A-Za-z0-9&'.%\- ]+", " ", name).split())
+    return s if re.search(r"[A-Za-z]{3}", s) else ""
 
 
 _FILLER = {"عبوه", "حبه", "علبه", "كيس", "زجاجه", "قطعه", "عرض", "جديد", "من", "مع", "و"}
@@ -287,6 +325,7 @@ def same_name(items):
             out[r] = it
             continue
         t = out[r]
+        t["e"] = max(t.get("e", ""), it.get("e", ""), key=len)
         t["p"].update(it["p"])
         t["u"].update(it["u"])
         for f in ("b", "br", "c", "i"):
@@ -297,7 +336,8 @@ def same_name(items):
 
 
 PREFIX = {"panda": "https://panda.sa/ar/p/", "tamimi": "https://www.tamimimarkets.com/products/",
-          "ninja": "https://ananinja.com/sa/ar/product/", "hungerstation": "https://hungerstation.com/sa-ar/hmarket/product/"}
+          "ninja": "https://ananinja.com/sa/ar/product/", "hungerstation": "https://hungerstation.com/sa-ar/hmarket/product/",
+          "noon": "https://minutes.noon.com/saudi-ar/now-product/"}
 IMG = "https://images.todoorstep.com/product/"
 
 
