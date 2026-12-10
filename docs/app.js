@@ -105,7 +105,7 @@ const shelfCat = it => {
 // Everyday shelf prices of the whole catalogue (shelf.json), loaded the first time someone searches.
 let shelfStamp = '';
 function loadShelf(fresh) {
-  shelfLoading = (!fresh && shelfLoading) || fetch('shelf.json', fresh ? { cache: 'reload' } : {}).then(r => (shelfStamp = r.headers.get('last-modified') || '', r.json())).then(d => {
+  shelfLoading = (!fresh && shelfLoading) || fetch('shelf.json', { cache: fresh ? 'reload' : 'no-cache' }).then(r => (shelfStamp = r.headers.get('last-modified') || '', r.json())).then(d => {
     // The chain's own category (it.c) helps both the search and the category buttons.
     shelf = d.items.map(it => (it.k = fold(it.n + ' ' + it.br + ' ' + it.b + ' ' + it.c), it.cat = shelfCat(it), it));
     render();

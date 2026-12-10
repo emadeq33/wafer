@@ -215,6 +215,10 @@ def _words(name):
     return out
 
 
+def _pairs(words):
+    return {w[k:k + 2] for w in words for k in range(len(w) - 1)}
+
+
 def same_name(items):
     """Joins items that are one product listed without a shared barcode (HungerStation has none, chains word it
     differently): same numbers in the name (size, pack count), same first letters, and one name's words inside the
@@ -245,8 +249,14 @@ def same_name(items):
             for y in range(x + 1, len(members)):
                 (i, a), (j, b) = members[x], members[y]
                 shared = len(a & b)
-                if (shared == min(len(a), len(b)) and shared >= 3) or shared / len(a | b) >= 0.7:
-                    pairs.append((shared / len(a | b), i, j))
+                close = shared / len(a | b)
+                if not ((shared == min(len(a), len(b)) and shared >= 3) or close >= 0.7):
+                    # Words run together ("نادكزيت") or spelled a bit apart: compare letter pairs instead.
+                    ga, gb = _pairs(a), _pairs(b)
+                    close = len(ga & gb) / len(ga | gb)
+                    if close < 0.8:
+                        continue
+                pairs.append((close, i, j))
         for _, i, j in sorted(pairs, reverse=True):  # closest names first
             ri, rj = root(i), root(j)
             if ri != rj and not stores[ri] & stores[rj]:
