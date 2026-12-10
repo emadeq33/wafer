@@ -46,6 +46,11 @@ const hitsIn = (k, ts, fz) => ts.filter(a => a.some(w => k.includes(w) || (fz &&
 const money = n => n.toFixed(2).replace(/\.00$/, '') + ' ر.س';
 const storeName = o => stores[o.store] ? stores[o.store].ar : (o.sn || o.store);
 
+// The three cheapest stores for one product, cheapest first: [[store-ish, price, url]] already sorted.
+// One row per store (its cheapest), since a chain can list the same item in two flyers.
+const top3 = list => '<ol class="top3">' + list.filter((r, i) => list.findIndex(x => storeName(x[0]) === storeName(r[0])) === i).slice(0, 3).map(([o, p, url]) =>
+  '<li><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(storeName(o)) + '</a><span>' + money(p) + '</span></li>').join('') + '</ol>';
+
 function render() {
   const q = $('q').value.trim().toLowerCase(), ts = terms(q);
   const groups = new Map();
@@ -63,7 +68,7 @@ function render() {
       '<div class="best"><b>' + money(best.price) + '</b>' + (best.was ? '<span class="was">' + money(best.was) + '</span>' : '') +
       '<span class="tag">الأرخص: ' + esc(storeName(best)) + '</span></div>' +
       '<div class="muted">' + (best.until ? 'حتى ' + esc(best.until) + ' · ' : '') + '<a href="' + esc(best.url) + '" target="_blank" rel="noopener">النشرة</a></div>' +
-      (g.length > 1 ? '<ul>' + g.map(o => '<li><a href="' + esc(o.url) + '" target="_blank" rel="noopener">' + esc(storeName(o)) + '</a><span>' + money(o.price) + '</span></li>').join('') + '</ul>' : '') +
+      top3(g.map(o => [o, o.price, o.url])) +
       '</article>';
   }).join('');
   let extra = { total: 0, html: '' };
@@ -105,8 +110,7 @@ function shelfHtml(q) {
     const [s0, [p0, w0]] = rows[0];
     return '<article class="card">' + (it.i ? '<img class="pic" src="' + IMG + esc(it.i) + '/Ar.jpg" alt="" loading="lazy">' : '') + '<h3>' + esc(it.n) + '</h3>' +
       '<div class="best"><b>' + money(p0) + '</b>' + (w0 ? '<span class="was">' + money(w0) + '</span>' : '') + '<span class="tag">الأرخص: ' + esc(storeName({ store: s0 })) + '</span><span class="shelf">سعر الرف</span></div>' +
-      (rows.length > 1 ? '<ul>' + rows.map(([s, [p]]) => '<li><a href="' + esc(LINK[s] + it.u[s]) + '" target="_blank" rel="noopener">' + esc(storeName({ store: s })) + '</a><span>' + money(p) + '</span></li>').join('') + '</ul>'
-        : '<div class="muted"><a href="' + esc(LINK[s0] + it.u[s0]) + '" target="_blank" rel="noopener">صفحة المنتج</a></div>') + '</article>';
+      top3(rows.map(([s, [p]]) => [{ store: s }, p, LINK[s] + it.u[s]])) + '</article>';
   }).join('') };
 }
 
