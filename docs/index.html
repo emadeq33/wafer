@@ -37,7 +37,8 @@ dialog{border:none;border-radius:16px;max-width:420px;width:92%}
 dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
 fieldset{border:1px solid #dde;border-radius:10px;margin:8px 0}
 fieldset label{display:inline-flex;gap:4px;align-items:center;margin:4px 8px}
-#favBtn{margin-top:8px}
+#favBtn,#mineBtn{margin-top:8px}
+.heart{float:left;border:0;background:none;color:#d92d20;font-size:1.4rem;line-height:1;padding:0 4px}
 </style>
 </head>
 <body>
@@ -46,6 +47,7 @@ fieldset label{display:inline-flex;gap:4px;align-items:center;margin:4px 8px}
   <input id="q" type="search" placeholder="ابحث عن صنف، مثل: حليب ندى" aria-label="بحث">
   <p class="muted note">العروض من نشرات المحلات عبر D4D، والبحث يشمل أيضًا أسعار الرف في مواقع المتاجر. تُحدَّث يوميًا. أسعار النشرات مقروءة آليًا من الصورة، فراجع النشرة قبل الشراء.</p>
   <button id="favBtn" type="button">ماركاتي المفضلة</button>
+  <button id="mineBtn" type="button" aria-pressed="false">منتجاتي المفضلة</button>
   <div class="cats" id="cats" role="group" aria-label="الفئات"></div>
   <p id="info" class="muted"></p>
   <p id="more" class="muted note"></p>

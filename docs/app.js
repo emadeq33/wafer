@@ -17,6 +17,11 @@ const CATS = [
 let cities = [], stores = {}, offers = [], cat = 'all', brands = {}, city = '', shelf = null, shelfLoading = null;
 // Favourite brands per category, kept in this browser: {cat: [brand ids]}. A category with none picked shows every brand.
 let fav = JSON.parse(localStorage.getItem('wafer-fav') || '{}');
+// Favourite products: "o:<key>" for an offer, "<store>:<page>" for each chain page of a shelf product
+// (a product keeps its pages when tomorrow's run joins it with another chain).
+let mine = new Set(JSON.parse(localStorage.getItem('wafer-mine') || '[]')), mineOnly = false;
+const shelfIds = it => Object.entries(it.u).map(([s, u]) => s + ':' + u);
+const heart = (ids, on) => '<button type="button" class="heart" data-ids="' + esc(ids.join('|')) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'إزالة من منتجاتي المفضلة' : 'إضافة إلى منتجاتي المفضلة') + '">' + (on ? '♥' : '♡') + '</button>';
 const allowed = o => { const f = fav[catOf(o)]; return !f || !f.length || f.includes(o.brand); };
 
 const catOf = o => o.cat || (CATS.find(c => c[2] && new RegExp(c[2]).test(o.key)) || ['other'])[0];
@@ -63,6 +68,7 @@ function render() {
   for (const o of offers) {
     if (cat !== 'all' && catOf(o) !== cat) continue;
     if (!allowed(o)) continue; // hidden brands also drop out of the cheapest
+    if (mineOnly && !mine.has('o:' + o.key)) continue;
     if (q && hitsIn(fold(o.name + ' ' + o.key), ts) < ts.length) continue;
     if (!groups.has(o.key)) groups.set(o.key, []);
     groups.get(o.key).push(o);
@@ -70,7 +76,7 @@ function render() {
   $('list').innerHTML = [...groups.values()].map(g => {
     g.sort((a, b) => a.price - b.price);
     const best = g[0];
-    return '<article class="card">' + (best.img ? '<img class="pic" src="' + esc(best.img) + '" alt="" loading="lazy">' : '') + '<h3>' + esc(best.name) + '</h3>' +
+    return '<article class="card">' + (best.img ? '<img class="pic" src="' + esc(best.img) + '" alt="" loading="lazy">' : '') + '<h3>' + heart(['o:' + best.key], mine.has('o:' + best.key)) + esc(best.name) + '</h3>' +
       '<div class="best"><b>' + money(best.price) + '</b>' + (best.was ? '<span class="was">' + money(best.was) + '</span>' : '') +
       '<span class="tag">الأرخص: ' + esc(storeName(best)) + '</span></div>' +
       '<div class="muted">' + (best.until ? left(best.until) + ' · ' : '') + '<a href="' + esc(best.url) + '" target="_blank" rel="noopener">النشرة</a></div>' +
@@ -79,7 +85,7 @@ function render() {
   }).join('');
   let extra = { total: 0, html: '' };
   // A search, or a category button: both also list the everyday shelf prices.
-  const browse = q.length >= 2 || cat !== 'all';
+  const browse = q.length >= 2 || cat !== 'all' || mineOnly;
   if (browse) { if (shelf) extra = shelfHtml(q); else loadShelf(); }
   $('list').innerHTML += extra.html;
   // Stores whose prices cannot be read here: one tap to the same search there, so the person can still compare.
@@ -112,6 +118,7 @@ function shelfHtml(q) {
     const out = [];
     for (const it of shelf) {
       if (cat !== 'all' && it.cat !== cat) continue;
+      if (mineOnly && !shelfIds(it).some(x => mine.has(x))) continue;
       if (hitsIn(it.k, ts, fz) < need) continue;
       const rows = Object.entries(it.p).filter(([s]) => here(s)).sort((a, b) => a[1][0] - b[1][0]);
       if (rows.length) out.push({ it, rows });
@@ -126,7 +133,7 @@ function shelfHtml(q) {
   hits.sort((a, b) => b.rows.length - a.rows.length || a.it.n.length - b.it.n.length);
   return { total: hits.length, html: hits.slice(0, 60).map(({ it, rows }) => {
     const [s0, [p0, w0]] = rows[0];
-    return '<article class="card">' + (it.i ? '<img class="pic" src="' + IMG + esc(it.i) + '/Ar.jpg" alt="" loading="lazy">' : '') + '<h3>' + esc(it.n) + '</h3>' +
+    return '<article class="card">' + (it.i ? '<img class="pic" src="' + IMG + esc(it.i) + '/Ar.jpg" alt="" loading="lazy">' : '') + '<h3>' + heart(shelfIds(it), shelfIds(it).some(x => mine.has(x))) + esc(it.n) + '</h3>' +
       '<div class="best"><b>' + money(p0) + '</b>' + (w0 ? '<span class="was">' + money(w0) + '</span>' : '') + '<span class="tag">الأرخص: ' + esc(storeName({ store: s0 })) + '</span><span class="shelf">سعر الرف</span></div>' +
       top3(rows.map(([s, [p]]) => [{ store: s }, p, LINK[s] + it.u[s]])) + '</article>';
   }).join('') };
@@ -175,6 +182,17 @@ $('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { cat 
 $('pick').onclick = () => $('dlg').showModal();
 let typing; $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 150); };
 $('favBtn').onclick = () => $('favDlg').showModal();
+const drawMine = () => { $('mineBtn').textContent = mineOnly ? 'كل المنتجات' : '♥ منتجاتي المفضلة'; $('mineBtn').setAttribute('aria-pressed', mineOnly); };
+$('mineBtn').onclick = () => { mineOnly = !mineOnly; drawMine(); render(); };
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('.heart');
+  if (!b) return;
+  const ids = b.dataset.ids.split('|'), on = !ids.some(x => mine.has(x));
+  ids.forEach(x => on ? mine.add(x) : mine.delete(x));
+  localStorage.setItem('wafer-mine', JSON.stringify([...mine]));
+  drawMine(); render();
+});
+drawMine();
 $('favList').onchange = e => {
   const c = e.target.dataset.cat;
   fav[c] = [...$('favList').querySelectorAll('input[data-cat="' + c + '"]:checked')].map(i => i.value);
