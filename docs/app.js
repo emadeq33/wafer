@@ -6,7 +6,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 // Keywords are in the folded form the job writes to "key" (ة→ه, ى→ي, أ→ا).
 const CATS = [
   ['all', 'الكل', ''],
-  ['produce', 'خضار وفواكه', 'طماطم|خيار|بطاطس|بصل|موز|تفاح|برتقال|ليمون|خس|جزر|عنب|فراوله|مانجو|خضار|فواكه'],
+  ['produce', 'خضار وفواكه', 'طماطم|خيار|بطاطس|بصل|موز|تفاح|برتقال|ليمون|خس|جزر|عنب|فراوله|مانجو|خضار|خضروات|فواكه'],
   ['dairy', 'ألبان', 'حليب|لبن|زبادي|جبن|قشطه|زبده|روب|لبنه'],
   ['meat', 'لحوم ودواجن', 'دجاج|لحم|غنم|بقر|سمك|روبيان|نقانق|برجر|مفروم|صدور'],
   ['pantry', 'مواد غذائية', 'ارز|سكر|زيت|طحين|مكرونه|معكرونه|شاي|قهوه|عدس|فول|تونه|معلبات'],
@@ -78,18 +78,29 @@ function render() {
       '</article>';
   }).join('');
   let extra = { total: 0, html: '' };
-  if (q.length >= 2) { if (shelf) extra = shelfHtml(q); else loadShelf(); }
+  // A search, or a category button: both also list the everyday shelf prices.
+  const browse = q.length >= 2 || cat !== 'all';
+  if (browse) { if (shelf) extra = shelfHtml(q); else loadShelf(); }
   $('list').innerHTML += extra.html;
   // Stores whose prices cannot be read here: one tap to the same search there, so the person can still compare.
   const enc = encodeURIComponent(q);
   $('more').innerHTML = q.length >= 2 ? 'أمازون لا يسمح بقراءة أسعاره: <a href="https://www.amazon.sa/s?k=' + enc + '" target="_blank" rel="noopener">ابحث فيه</a>' : '';
-  $('info').textContent = groups.size + extra.total ? 'العروض: ' + groups.size + (q.length >= 2 ? ' · أسعار الرف: ' + extra.total : '') : (q.length >= 2 && !shelf ? 'جارٍ البحث…' : offers.length || q ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
+  $('info').textContent = groups.size + extra.total ? 'العروض: ' + groups.size + (browse ? ' · أسعار الرف: ' + extra.total : '') : (browse && !shelf ? 'جارٍ البحث…' : offers.length || q ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
 }
 
+// The chain's own category when it has one; produce only from its fruit-and-vegetables aisle ("رقائق البطاطس" is chips).
+const shelfCat = it => {
+  if (!it.c) return catOf({ key: it.k });
+  const c = fold(it.c);
+  if (/فواكه|خضروات|خضار/.test(c)) return 'produce';
+  const x = catOf({ key: c });
+  return x === 'produce' ? 'other' : x;
+};
 // Everyday shelf prices of the whole catalogue (shelf.json), loaded the first time someone searches.
 function loadShelf() {
   shelfLoading = shelfLoading || fetch('shelf.json').then(r => r.json()).then(d => {
-    shelf = d.items.map(it => (it.k = fold(it.n + ' ' + it.br + ' ' + it.b), it));
+    // The chain's own category (it.c) helps both the search and the category buttons.
+    shelf = d.items.map(it => (it.k = fold(it.n + ' ' + it.br + ' ' + it.b + ' ' + it.c), it.cat = shelfCat(it), it));
     render();
   }, () => { shelf = []; });
   return shelfLoading;
@@ -100,6 +111,7 @@ function shelfHtml(q) {
   const ts = terms(q), find = (need, fz) => {
     const out = [];
     for (const it of shelf) {
+      if (cat !== 'all' && it.cat !== cat) continue;
       if (hitsIn(it.k, ts, fz) < need) continue;
       const rows = Object.entries(it.p).filter(([s]) => here(s)).sort((a, b) => a[1][0] - b[1][0]);
       if (rows.length) out.push({ it, rows });
