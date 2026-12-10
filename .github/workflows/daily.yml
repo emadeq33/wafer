@@ -21,4 +21,6 @@ jobs:
           git config user.email "wafer-bot@users.noreply.github.com"
           git add docs/offers docs/brands.json docs/shelf.json scraper/d4d_titles.json
           git diff --cached --quiet || git commit -m "offers $(date -u +%F)"
+          # Code may have been pushed during the long run: put the data commit on top of it.
+          git pull --rebase
           git push
