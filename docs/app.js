@@ -76,7 +76,7 @@ function render() {
       '<div class="best"><b>' + money(best.price) + '</b>' + (best.was ? '<span class="was">' + money(best.was) + '</span>' : '') +
       '<span class="tag">الأرخص: ' + esc(storeName(best)) + '</span></div>' +
       '<div class="muted">' + (best.until ? left(best.until) + ' · ' : '') + '<a href="' + esc(best.url) + '" target="_blank" rel="noopener">النشرة</a></div>' +
-      top3(g.map(o => [o, o.price, o.url])) +
+      top3(g.map(o => [o, o.price, o.url])) + addBtn(['o:' + best.key], best.name) +
       '</article>';
   }).join('');
   let extra = { total: 0, html: '' };
@@ -104,6 +104,8 @@ function loadShelf(fresh) {
   shelfLoading = (!fresh && shelfLoading) || fetch('shelf.json', { cache: fresh ? 'reload' : 'no-cache' }).then(r => (shelfStamp = r.headers.get('last-modified') || '', r.json())).then(d => {
     // The chain's own category (it.c) helps both the search and the category buttons.
     shelf = d.items.map(it => (it.k = fold(it.n + ' ' + (it.e || '') + ' ' + it.br + ' ' + it.b + ' ' + it.c), it.cat = shelfCat(it), it));
+    shelfIndex = new Map(shelf.flatMap(it => shelfIds(it).map(id => [id, it])));
+    drawBasket();
     render();
   }, () => { shelf = []; });
   return shelfLoading;
@@ -132,7 +134,7 @@ function shelfHtml(q) {
     const [s0, [p0, w0]] = rows[0];
     return '<article class="card">' + (it.i ? '<img class="pic" src="' + IMG + esc(it.i) + '/Ar.jpg" alt="" loading="lazy">' : '') + '<h3>' + heart(shelfIds(it), shelfIds(it).some(x => mine.has(x))) + esc(it.n) + '</h3>' +
       '<div class="best"><b>' + money(p0) + '</b>' + (w0 ? '<span class="was">' + money(w0) + '</span>' : '') + '<span class="tag">الأرخص: ' + esc(storeName({ store: s0 })) + '</span><span class="shelf">سعر الرف</span></div>' +
-      top3(rows.map(([s, [p]]) => [{ store: s }, p, LINK[s] + it.u[s]])) + '</article>';
+      top3(rows.map(([s, [p]]) => [{ store: s }, p, LINK[s] + it.u[s]])) + addBtn(shelfIds(it), it.n) + '</article>';
   }).join('') };
 }
 
@@ -184,6 +186,8 @@ let typing; $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(r
 const drawMine = () => { $('mineBtn').textContent = mineOnly ? 'كل المنتجات' : '♥ منتجاتي المفضلة'; $('mineBtn').setAttribute('aria-pressed', mineOnly); };
 $('mineBtn').onclick = () => { mineOnly = !mineOnly; drawMine(); render(); };
 $('list').addEventListener('click', e => {
+  const add = e.target.closest('.add');
+  if (add) return addToBasket(add.dataset.ids.split('|'), add.dataset.n);
   const b = e.target.closest('.heart');
   if (!b) return;
   const ids = b.dataset.ids.split('|'), on = !ids.some(x => mine.has(x));
@@ -222,4 +226,65 @@ $('acctForm').onsubmit = async e => {
   }
 };
 drawMine();
+// Basket: each item goes to the store where it is cheapest in this city; the list can be sent on WhatsApp grouped by store.
+// Saved on this device: [{ids, n, q, last: {store name: price}}]; "last" keeps a price when an offer has ended.
+let basket = JSON.parse(localStorage.getItem('wafer-basket') || '[]'), shelfIndex = null;
+const addBtn = (ids, n) => '<button type="button" class="add" data-ids="' + esc(ids.join('|')) + '" data-n="' + esc(n) + '">＋ السلة</button>';
+const saveBasket = () => { localStorage.setItem('wafer-basket', JSON.stringify(basket)); drawBasket(); };
+function addToBasket(ids, n) {
+  const key = ids.join('|'), b = basket.find(x => x.ids.join('|') === key);
+  if (b) b.q++; else basket.push({ ids, n, q: 1 });
+  saveBasket();
+}
+// Today's price of a basket item at each store of this city, from the offers and the shelf catalogue.
+function pricesOf(ids) {
+  const out = {}, put = (s, p) => { if (!(s in out) || p < out[s]) out[s] = p; };
+  for (const id of ids) {
+    if (id.startsWith('o:')) offers.filter(o => 'o:' + o.key === id).forEach(o => put(storeName(o), o.price));
+    else if (shelfIndex && shelfIndex.has(id)) Object.entries(shelfIndex.get(id).p).filter(([s]) => here(s)).forEach(([s, [p]]) => put(storeName({ store: s }), p));
+  }
+  return out;
+}
+function basketByStore() {
+  const groups = new Map();
+  basket.forEach((b, i) => {
+    const now = pricesOf(b.ids);
+    if (Object.keys(now).length) b.last = now;
+    const [s, p] = Object.entries(b.last || {}).sort((x, y) => x[1] - y[1])[0] || ['سعر غير معروف', 0];
+    if (!groups.has(s)) groups.set(s, []);
+    groups.get(s).push({ b, i, p });
+  });
+  return groups;
+}
+function drawBasket() {
+  $('basketBtn').textContent = '🛒 السلة' + (basket.length ? ' (' + basket.length + ')' : '');
+  if (!$('basketDlg').open) return;
+  const groups = basketByStore();
+  let total = 0, text = '🛒 قائمة المقاضي\n';
+  const html = [...groups].map(([s, rows]) => {
+    const sub = rows.reduce((t, r) => t + r.p * r.b.q, 0);
+    total += sub;
+    text += '\nمن ' + s + ':\n' + rows.map(r => '• ' + r.b.n + (r.b.q > 1 ? ' ×' + r.b.q : '') + (r.p ? ' — ' + money(r.p * r.b.q) : '')).join('\n') + '\n';
+    return '<section class="bstore"><h3>من ' + esc(s) + '</h3>' + rows.map(r =>
+      '<div class="brow"><span>' + esc(r.b.n) + '</span><span class="qty"><button type="button" data-i="' + r.i + '" data-d="-1" aria-label="أنقص">−</button>' + r.b.q +
+      '<button type="button" data-i="' + r.i + '" data-d="1" aria-label="زد">+</button></span><b>' + (r.p ? money(r.p * r.b.q) : '') + '</b>' +
+      '<button type="button" class="del" data-i="' + r.i + '" aria-label="احذف">✕</button></div>').join('') +
+      '<div class="muted">المجموع من ' + esc(s) + ': ' + money(sub) + '</div></section>';
+  }).join('');
+  text += '\nالمجموع: ' + money(total);
+  $('basketList').innerHTML = html || '<p class="muted">السلة فارغة. اضغط «＋ السلة» على أي منتج.</p>';
+  $('basketTotal').textContent = basket.length ? 'المجموع: ' + money(total) : '';
+  $('basketSend').hidden = !basket.length;
+  $('basketSend').href = 'https://wa.me/?text=' + encodeURIComponent(text);
+}
+$('basketBtn').onclick = () => { if (!shelf) loadShelf(); $('basketDlg').showModal(); drawBasket(); };
+$('basketList').onclick = e => {
+  const t = e.target.closest('button[data-i]');
+  if (!t) return;
+  const i = +t.dataset.i;
+  if (t.classList.contains('del') || basket[i].q + +t.dataset.d < 1) basket.splice(i, 1); else basket[i].q += +t.dataset.d;
+  saveBasket();
+};
+$('basketClear').onclick = () => { basket = []; saveBasket(); };
+drawBasket();
 start();

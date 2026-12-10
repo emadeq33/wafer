@@ -35,7 +35,15 @@ a{color:var(--blue)}
 #where{color:#dfe6f5}
 dialog{border:none;border-radius:16px;max-width:420px;width:92%}
 dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
-#mineBtn{margin-top:8px}
+#mineBtn,#basketBtn{margin-top:8px}
+.add{margin-top:8px;width:100%}
+#basketDlg{width:min(560px,94vw);max-height:88vh;overflow:auto;box-sizing:border-box}
+.brow span:first-child{min-width:0;overflow-wrap:anywhere}
+.bstore h3{margin:12px 0 4px;color:var(--blue)}
+.brow{display:flex;gap:8px;align-items:center;border-top:1px solid #eee;padding:6px 0}.brow span:first-child{flex:1}
+.qty button,.del{padding:2px 9px;margin:0 4px}.del{border-color:#d0d5dd;color:#b42318}
+.btotal{font-weight:700;font-size:1.1rem}.bact{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.wa{background:#25d366;color:#fff;padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:700}
 #acctBtn{margin-inline-start:auto;background:none;color:#fff;border-color:#fff8}
 .acct label{display:block;margin:8px 0}.acct input{display:block;width:100%;padding:8px;font:inherit;border:1px solid #ccd;border-radius:10px}
 .err{color:#b42318;min-height:1.2em}
@@ -47,6 +55,7 @@ dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
 <main>
   <input id="q" type="search" placeholder="ابحث عن صنف، مثل: حليب ندى" aria-label="بحث">
   <button id="mineBtn" type="button" aria-pressed="false">منتجاتي المفضلة</button>
+  <button id="basketBtn" type="button">🛒 السلة</button>
   <div class="cats" id="cats" role="group" aria-label="الفئات"></div>
   <p id="info" class="muted"></p>
   <p id="more" class="muted note"></p>
@@ -61,6 +70,11 @@ dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
   <p id="acctErr" class="err" role="alert"></p>
   <div><button value="in">دخول</button> <button value="new">حساب جديد</button> <button type="button" id="acctSkip">لاحقًا</button></div>
 </form></dialog>
+<dialog id="basketDlg" aria-labelledby="basketT"><h2 id="basketT">🛒 السلة</h2>
+<p class="muted">كل غرض عند المتجر الأرخص له في مدينتك.</p>
+<div id="basketList"></div><p id="basketTotal" class="btotal"></p>
+<div class="bact"><a id="basketSend" class="wa" target="_blank" rel="noopener" hidden>أرسل في واتساب</a> <button type="button" id="basketClear">أفرغ السلة</button>
+<form method="dialog" style="display:inline"><button>إغلاق</button></form></div></dialog>
 <script type="module" src="cloud.js"></script>
 <!-- Fresh app.js on every visit (11 KB) so updates show without a hard refresh. -->
 <script>document.body.appendChild(Object.assign(document.createElement('script'), { src: 'app.js?v=' + Date.now() }))</script>
