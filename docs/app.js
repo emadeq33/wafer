@@ -51,6 +51,12 @@ const storeName = o => stores[o.store] ? stores[o.store].ar : (o.sn || o.store);
 const top3 = list => '<ol class="top3">' + list.filter((r, i) => list.findIndex(x => storeName(x[0]) === storeName(r[0])) === i).slice(0, 3).map(([o, p, url]) =>
   '<li><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(storeName(o)) + '</a><span>' + money(p) + '</span></li>').join('') + '</ol>';
 
+// "باقي ٥ أيام" instead of the end date (Arabic number agreement: يوم، يومان، أيام، يومًا).
+const left = until => {
+  const n = Math.round((new Date(until + 'T00:00') - new Date(new Date().toDateString())) / 864e5);
+  return n <= 0 ? 'ينتهي اليوم' : n === 1 ? 'باقي يوم' : n === 2 ? 'باقي يومان' : 'باقي ' + n + (n <= 10 ? ' أيام' : ' يومًا');
+};
+
 function render() {
   const q = $('q').value.trim().toLowerCase(), ts = terms(q);
   const groups = new Map();
@@ -67,7 +73,7 @@ function render() {
     return '<article class="card">' + (best.img ? '<img class="pic" src="' + esc(best.img) + '" alt="" loading="lazy">' : '') + '<h3>' + esc(best.name) + '</h3>' +
       '<div class="best"><b>' + money(best.price) + '</b>' + (best.was ? '<span class="was">' + money(best.was) + '</span>' : '') +
       '<span class="tag">الأرخص: ' + esc(storeName(best)) + '</span></div>' +
-      '<div class="muted">' + (best.until ? 'حتى ' + esc(best.until) + ' · ' : '') + '<a href="' + esc(best.url) + '" target="_blank" rel="noopener">النشرة</a></div>' +
+      '<div class="muted">' + (best.until ? left(best.until) + ' · ' : '') + '<a href="' + esc(best.url) + '" target="_blank" rel="noopener">النشرة</a></div>' +
       top3(g.map(o => [o, o.price, o.url])) +
       '</article>';
   }).join('');
@@ -76,7 +82,7 @@ function render() {
   $('list').innerHTML += extra.html;
   // Stores whose prices cannot be read here: one tap to the same search there, so the person can still compare.
   const enc = encodeURIComponent(q);
-  $('more').innerHTML = q.length >= 2 ? 'قارن أيضًا: <a href="https://www.amazon.sa/s?k=' + enc + '" target="_blank" rel="noopener">أمازون</a> · <a href="https://ananinja.com/sa/ar/search?q=' + enc + '" target="_blank" rel="noopener">نينجا</a> · <a href="https://hungerstation.com/sa-ar/search?query=' + enc + '" target="_blank" rel="noopener">هنقرستيشن</a>' : '';
+  $('more').innerHTML = q.length >= 2 ? 'أمازون لا يسمح بقراءة أسعاره: <a href="https://www.amazon.sa/s?k=' + enc + '" target="_blank" rel="noopener">ابحث فيه</a>' : '';
   $('info').textContent = groups.size + extra.total ? 'العروض: ' + groups.size + (q.length >= 2 ? ' · أسعار الرف: ' + extra.total : '') : (q.length >= 2 && !shelf ? 'جارٍ البحث…' : offers.length || q ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
 }
 
@@ -88,7 +94,7 @@ function loadShelf() {
   }, () => { shelf = []; });
   return shelfLoading;
 }
-const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/' };
+const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/', ninja: 'https://ananinja.com/sa/ar/product/', hungerstation: 'https://hungerstation.com/sa-ar/hmarket/product/' };
 const here = s => !stores[s] || stores[s].cities === 'all' || stores[s].cities.split(' ').includes(city);
 function shelfHtml(q) {
   const ts = terms(q), find = (need, fz) => {

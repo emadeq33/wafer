@@ -11,11 +11,12 @@ import json
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 UA = "Mozilla/5.0 (compatible; WaferBot/1.0)"
-MAX_SECONDS = 50 * 60  # stop fetching after this and keep the last run's prices for the rest
+MAX_SECONDS = 85 * 60  # stop fetching after this and keep the last run's prices for the rest
 
 
 def _get(url, tries=3):
@@ -87,6 +88,52 @@ def parse_tamimi(html, url):
             "was": _num(old) if old != "null" else None, "url": url}
 
 
+def parse_ninja(html, url):
+    """A Ninja brand page lists every product of the brand with its price; the barcode is in the product photo's file name."""
+    g = html.replace('\\"', '"')
+    links = dict((m.group(2), m.group(1)) for m in re.finditer(r'href="/sa/ar/product/([^"]*?-(\d+))"', g))
+    out = []
+    for o in re.findall(r'\{"isAvailable":true,.*?"isFeatured":(?:true|false)', g):
+        pid, price = re.search(r'"productId":"(\d+)"', o), re.search(r'"priceCents":(\d+)', o)
+        if not pid or not price or pid.group(1) not in links:
+            continue
+        price, orig = _num(int(price.group(1)) / 100), re.search(r'"originalPriceCents":(\d+)', o)
+        was = _num(int(orig.group(1)) / 100) if orig else None
+        ar, en = re.search(r'"nameAr":"([^"]*)"', o), re.search(r'"name":"([^"]*)"', o)
+        name = " ".join(_unescape(x.group(1)).strip() for x in (ar, en) if x and x.group(1).strip())
+        code = re.search(r'/(\d{8,14})_\d+\.(?:png|jpe?g)', o)
+        if price and name:
+            out.append({"store": "ninja", "b": barcode(code.group(1)) if code else "", "n": name, "br": "", "c": "", "i": "",
+                        "price": price, "was": was if was and was > price else None, "url": PREFIX["ninja"] + links[pid.group(1)]})
+    return out
+
+
+def parse_hungerstation(html, url):
+    m = next((t for t in re.findall(r'application/ld\+json[^>]*>(.*?)</script>', html, re.S) if '"Product"' in t), None)
+    if not m:
+        return None
+    d = json.loads(m)
+    price = _num((d.get("offers") or {}).get("price"))
+    if not price or not d.get("name"):
+        return None
+    return {"store": "hungerstation", "b": "", "n": d["name"], "br": (d.get("brand") or {}).get("name", ""), "c": "", "i": "",
+            "price": price, "was": None, "url": urllib.parse.unquote(url)}
+
+
+def ninja_urls():
+    import gzip
+    try:
+        with urllib.request.urlopen(urllib.request.Request("https://web-assets.ananinja.com/sitemaps/sa/ar/sitemap.xml.gz", headers={"User-Agent": UA}), timeout=60) as r:
+            xml = gzip.decompress(r.read()).decode("utf-8", "ignore")
+    except Exception:
+        return []
+    return [u for u in re.findall(r"<loc>(.*?)</loc>", xml) if "/sa/ar/brand/" in u]
+
+
+def hungerstation_urls():
+    return _locs("https://hungerstation.com/sitemaps/sa-ar/hmarket/products.xml")
+
+
 def panda_urls():
     out = []
     for sm in _locs("https://panda.sa/sitemap.xml"):
@@ -103,11 +150,14 @@ def tamimi_urls():
     return out
 
 
-CHAINS = {"panda": (panda_urls, parse_panda), "tamimi": (tamimi_urls, parse_tamimi)}
+# Smaller chains first: if the time limit cuts the run, the big ones keep last run's prices for what was not read.
+CHAINS = {"ninja": (ninja_urls, parse_ninja), "hungerstation": (hungerstation_urls, parse_hungerstation),
+          "panda": (panda_urls, parse_panda), "tamimi": (tamimi_urls, parse_tamimi)}
 
 
 def collect(chains=CHAINS, workers=10, limit=None, deadline=None):
-    """{url: parsed product} for every chain; products whose page could not be read are simply missing."""
+    """{product url: parsed product} for every chain; products whose page could not be read are simply missing.
+    A parser returns one product, or a list when the page lists many (Ninja brand pages)."""
     jobs = []
     for urls, parse in chains.values():
         jobs += [(u, parse) for u in (urls() if callable(urls) else urls)][:limit]
@@ -120,12 +170,12 @@ def collect(chains=CHAINS, workers=10, limit=None, deadline=None):
             return
         html = _get(url)
         try:
-            row = parse(html, url) if html else None
+            rows = parse(html, url) if html else None
         except Exception:
-            row = None
-        if row:
-            with lock:
-                got[url] = row
+            rows = None
+        with lock:
+            for r in rows if isinstance(rows, list) else [rows] if rows else []:
+                got[r["url"]] = r
 
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(one, jobs))
@@ -151,7 +201,8 @@ def merge(rows, old=()):
     return sorted(items.values(), key=lambda it: it["n"])
 
 
-PREFIX = {"panda": "https://panda.sa/ar/p/", "tamimi": "https://www.tamimimarkets.com/products/"}
+PREFIX = {"panda": "https://panda.sa/ar/p/", "tamimi": "https://www.tamimimarkets.com/products/",
+          "ninja": "https://ananinja.com/sa/ar/product/", "hungerstation": "https://hungerstation.com/sa-ar/hmarket/product/"}
 IMG = "https://images.todoorstep.com/product/"
 
 

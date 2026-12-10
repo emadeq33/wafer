@@ -83,5 +83,18 @@ class Wafer(unittest.TestCase):
             self.assertEqual(sources.name_from_title(title, store), want)
 
 
+    def test_shelf_ninja_and_hungerstation(self):
+        import shelf
+        page = ('<a href="/sa/ar/product/almarai-laban-180-ml-1212">x</a>'
+                '{\\"isAvailable\\":true,\\"nameAr\\":\\"المراعي لبن 180 مل\\",\\"productId\\":\\"1212\\",\\"originalPriceCents\\":250,'
+                '\\"medias\\":[{\\"url\\":\\"https://img/A1/6281007023122_1.png\\"}],\\"name\\":\\"Almarai Laban\\",\\"priceCents\\":200,\\"isFeatured\\":false}'
+                '{\\"isAvailable\\":false,\\"nameAr\\":\\"غير متوفر\\",\\"productId\\":\\"9\\",\\"priceCents\\":100,\\"isFeatured\\":false}')
+        [r] = shelf.parse_ninja(page, "brand")
+        self.assertEqual((r["b"], r["n"], r["price"], r["was"]), ("6281007023122", "المراعي لبن 180 مل Almarai Laban", 2.0, 2.5))
+        self.assertEqual(r["url"], "https://ananinja.com/sa/ar/product/almarai-laban-180-ml-1212")
+        hs = '<script type="application/ld+json">{"@type":"Product","name":"حليب 2لتر","offers":{"price":"12.5"}}</script>'
+        r = shelf.parse_hungerstation(hs, "https://hungerstation.com/sa-ar/hmarket/product/%d8%ad-8PB")
+        self.assertEqual((r["price"], r["url"]), (12.5, "https://hungerstation.com/sa-ar/hmarket/product/ح-8PB"))
+
 if __name__ == "__main__":
     unittest.main()
