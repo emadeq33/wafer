@@ -2,7 +2,14 @@
 // The password goes only to Firebase; this site never stores it. Until CONFIG is filled in, favourites stay on this device.
 // Paste the project's firebaseConfig here (Project settings → Your apps → Web app). These values are public by design;
 // what protects the data is the Firestore rule that lets each person read and write only their own record.
-const CONFIG = null;
+const CONFIG = {
+  apiKey: 'AIzaSyAJwjVp9njuE6BRiEgES2sPRa7E78vuhNc',
+  authDomain: 'wafer-d738a.firebaseapp.com',
+  projectId: 'wafer-d738a',
+  storageBucket: 'wafer-d738a.firebasestorage.app',
+  messagingSenderId: '358551546727',
+  appId: '1:358551546727:web:58f11e5b6401947ad4ddc2'
+}; // no measurementId: no Google Analytics on this site
 
 const cloud = window.cloud = { ready: false, user: null };
 if (CONFIG) {
