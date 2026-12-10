@@ -36,11 +36,14 @@ a{color:var(--blue)}
 dialog{border:none;border-radius:16px;max-width:420px;width:92%}
 dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
 #mineBtn{margin-top:8px}
+#acctBtn{margin-inline-start:auto;background:none;color:#fff;border-color:#fff8}
+.acct label{display:block;margin:8px 0}.acct input{display:block;width:100%;padding:8px;font:inherit;border:1px solid #ccd;border-radius:10px}
+.err{color:#b42318;min-height:1.2em}
 .heart{float:left;border:0;background:none;color:#d92d20;font-size:1.4rem;line-height:1;padding:0 4px}
 </style>
 </head>
 <body>
-<header><h1>وفر</h1><span id="where"></span><button id="pick" type="button">تغيير المدينة</button></header>
+<header><h1>وفر</h1><span id="where"></span><button id="pick" type="button">تغيير المدينة</button><button id="acctBtn" type="button" hidden>دخول</button></header>
 <main>
   <input id="q" type="search" placeholder="ابحث عن صنف، مثل: حليب ندى" aria-label="بحث">
   <button id="mineBtn" type="button" aria-pressed="false">منتجاتي المفضلة</button>
@@ -50,6 +53,15 @@ dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
   <div class="grid" id="list"></div>
 </main>
 <dialog id="dlg" aria-labelledby="dlgt"><h2 id="dlgt">اختر مدينتك</h2><p class="muted">نعرض لك محلات مدينتك وأسعارها فقط.</p><div class="cities" id="cities"></div></dialog>
+<dialog id="acct" aria-labelledby="acctT"><h2 id="acctT">احفظ منتجاتك المفضلة</h2>
+<p class="muted">ادخل باسم وكلمة مرور، فتظهر منتجاتك المفضلة في أي جهاز تدخل منه.</p>
+<form id="acctForm" class="acct">
+  <label>الاسم <input id="uName" required maxlength="40" autocomplete="username"></label>
+  <label>كلمة المرور <input id="uPass" type="password" required minlength="6" autocomplete="current-password"></label>
+  <p id="acctErr" class="err" role="alert"></p>
+  <div><button value="in">دخول</button> <button value="new">حساب جديد</button> <button type="button" id="acctSkip">لاحقًا</button></div>
+</form></dialog>
+<script type="module" src="cloud.js"></script>
 <!-- Fresh app.js on every visit (11 KB) so updates show without a hard refresh. -->
 <script>document.body.appendChild(Object.assign(document.createElement('script'), { src: 'app.js?v=' + Date.now() }))</script>
 </body>

@@ -188,8 +188,38 @@ $('list').addEventListener('click', e => {
   if (!b) return;
   const ids = b.dataset.ids.split('|'), on = !ids.some(x => mine.has(x));
   ids.forEach(x => on ? mine.add(x) : mine.delete(x));
-  localStorage.setItem('wafer-mine', JSON.stringify([...mine]));
+  saveMine();
   drawMine(); render();
+  // First like without an account: offer a name and password so the list follows the person to other devices.
+  if (on && window.cloud && cloud.ready && !cloud.user && !localStorage.getItem('wafer-asked')) { localStorage.setItem('wafer-asked', '1'); $('acct').showModal(); }
 });
+// Account (cloud.js): the list is kept on this device and, when signed in, in the person's own record.
+function saveMine() {
+  localStorage.setItem('wafer-mine', JSON.stringify([...mine]));
+  if (window.cloud && cloud.user) cloud.save([...mine]).catch(() => {});
+}
+window.onCloud = (name, list) => {
+  $('acctBtn').hidden = false;
+  $('acctBtn').textContent = name === null ? 'دخول' : '👤 ' + (name || $('uName').value.trim()) + ' · خروج'; // a new account has no name on the first call
+  if (name === null) return;
+  list.forEach(x => mine.add(x)); // this device's likes join the saved ones
+  saveMine(); drawMine(); render();
+  if ($('acct').open) $('acct').close();
+};
+if (window.cloud && cloud.last) onCloud(...cloud.last);
+$('acctBtn').onclick = () => cloud.user ? cloud.logout() : $('acct').showModal();
+$('acctSkip').onclick = () => $('acct').close();
+$('acctForm').onsubmit = async e => {
+  e.preventDefault();
+  $('acctErr').textContent = '';
+  try { await cloud.login($('uName').value, $('uPass').value, e.submitter && e.submitter.value === 'new'); }
+  catch (err) {
+    const c = err.code || '';
+    $('acctErr').textContent = c.includes('email-already-in-use') ? 'هذا الاسم مستخدم، اختر اسمًا آخر أو ادخل به.'
+      : c.includes('weak-password') ? 'كلمة المرور قصيرة: ستة أحرف على الأقل.'
+      : c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found') ? 'الاسم أو كلمة المرور غير صحيحة.'
+      : c.includes('too-many-requests') ? 'محاولات كثيرة، حاول بعد قليل.' : 'تعذّر الاتصال، حاول مرة أخرى.';
+  }
+};
 drawMine();
 start();
