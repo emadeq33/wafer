@@ -381,4 +381,27 @@ def run(path, today, collect_fn=collect):
         return 0
     items = pack(merge(list(got.values()), old, today))
     path.write_text(json.dumps({"updated": today, "items": items}, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    write_parts(path.parent, today, items)
     return len(got)
+
+
+PART = 8000  # products per file: a phone parses and shows the first part while the rest download
+
+
+def write_parts(folder, today, items):
+    """The site's copy of shelf.json cut into small files (shelf-0.json ...) with only what a card shows, plus shelf-meta.json."""
+    slim = []
+    for it in items:
+        x = {"n": it["n"], "p": {st: v[:2] if v[1] else v[0] for st, v in it["p"].items()}, "u": it["u"], "c": it["c"]}
+        for k in ("e", "i"):
+            if it.get(k):
+                x[k] = it[k]
+        if it["br"] and it["br"] not in it["n"]:
+            x["br"] = it["br"]
+        slim.append(x)
+    for old in folder.glob("shelf-[0-9]*.json"):
+        old.unlink()
+    parts = [slim[i:i + PART] for i in range(0, len(slim), PART)]
+    for i, part in enumerate(parts):
+        (folder / f"shelf-{i}.json").write_text(json.dumps(part, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    (folder / "shelf-meta.json").write_text(json.dumps({"updated": today, "parts": len(parts)}), "utf-8")

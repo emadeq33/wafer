@@ -87,7 +87,7 @@ function render() {
   // Stores whose prices cannot be read here: one tap to the same search there, so the person can still compare.
   const enc = encodeURIComponent(q);
   $('more').innerHTML = q.length >= 2 ? 'أمازون لا يسمح بقراءة أسعاره: <a href="https://www.amazon.sa/s?k=' + enc + '" target="_blank" rel="noopener">ابحث فيه</a>' : '';
-  const wait = browse && !shelf ? (shelfFailed ? ' · تعذّر تحميل الأسعار، اضغط لإعادة المحاولة' : ' · جارٍ تحميل أسعار الرف…') : '';
+  const wait = browse && shelfLeft > 0 && shelf ? ' · جارٍ تحميل بقية الأسعار…' : browse && !shelf ? (shelfFailed ? ' · تعذّر تحميل الأسعار، اضغط لإعادة المحاولة' : ' · جارٍ تحميل أسعار الرف…') : '';
   $('info').textContent = groups.size + extra.total ? 'العروض: ' + groups.size + (browse ? ' · أسعار الرف: ' + extra.total : '') + wait : (browse && !shelf ? 'جارٍ تحميل أسعار الرف…' : offers.length || q ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
 }
 
@@ -100,17 +100,27 @@ const shelfCat = it => {
   return x === 'produce' ? 'other' : x;
 };
 // Everyday shelf prices of the whole catalogue (shelf.json), loaded the first time someone searches.
-let shelfStamp = '', shelfFailed = false, shelfAt = Date.now();
+let shelfStamp = '', shelfFailed = false, shelfLeft = 0, shelfAt = Date.now();
 function loadShelf(fresh) {
   shelfFailed = false;
-  shelfLoading = (!fresh && shelfLoading) || fetch('shelf.json', { cache: fresh ? 'reload' : 'no-cache' }).then(r => (shelfStamp = r.headers.get('last-modified') || '', r.json())).then(d => {
-    // The chain's own category (it.c) helps both the search and the category buttons.
-    shelf = d.items.map(it => (it.k = fold(it.n + ' ' + (it.e || '') + ' ' + it.br + ' ' + it.b + ' ' + it.c), it.cat = shelfCat(it), it));
-    shelfAt = Date.now();
-    shelfIndex = new Map(shelf.flatMap(it => shelfIds(it).map(id => [id, it])));
-    drawBasket();
-    render();
-  }, () => { shelfLoading = null; shelfFailed = true; render(); }); // not []: that would hide every shelf price until a reload
+  if (!fresh && shelfLoading) return shelfLoading;
+  const opt = { cache: fresh ? 'reload' : 'no-cache' }, ok = r => { if (!r.ok) throw 0; return r; };
+  // The catalogue comes in small files: the first one is searchable while the rest are still downloading.
+  shelfLoading = fetch('shelf-meta.json', opt).then(ok).then(r => (shelfStamp = r.headers.get('last-modified') || '', r.json())).then(meta => {
+    let rows = [], got = 0;
+    shelfLeft = meta.parts;
+    return Promise.all(Array.from({ length: meta.parts }, (_, n) => fetch('shelf-' + n + '.json', opt).then(ok).then(r => r.json()).then(items => {
+      for (const it of items) {
+        for (const s in it.p) if (!Array.isArray(it.p[s])) it.p[s] = [it.p[s], 0];
+        it.br = it.br || ''; it.b = ''; it.c = it.c || '';
+        // The chain's own category (it.c) helps both the search and the category buttons.
+        it.k = fold(it.n + ' ' + (it.e || '') + ' ' + it.br + ' ' + it.c); it.cat = shelfCat(it);
+      }
+      rows = rows.concat(items); shelf = rows; shelfLeft--; got++;
+      shelfIndex = new Map(rows.flatMap(it => shelfIds(it).map(id => [id, it])));
+      drawBasket(); render();
+    })));
+  }).then(() => { shelfAt = Date.now(); }, () => { shelfLoading = null; shelfFailed = true; shelfLeft = 0; render(); });
   return shelfLoading;
 }
 const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/', ninja: 'https://ananinja.com/sa/ar/product/', hungerstation: 'https://hungerstation.com/sa-ar/hmarket/product/', noon: 'https://minutes.noon.com/saudi-ar/now-product/' };
@@ -167,7 +177,7 @@ async function recheck() {
   loadCity(city);
   if (!shelf) return;
   try {
-    const r = await fetch('shelf.json', { method: 'HEAD', cache: 'no-cache' });
+    const r = await fetch('shelf-meta.json', { method: 'HEAD', cache: 'no-cache' });
     if ((r.headers.get('last-modified') || '') !== shelfStamp && Date.now() - shelfAt > 36e5) loadShelf(true);
   } catch (e) { /* offline: keep what is shown */ }
 }
