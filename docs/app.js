@@ -82,12 +82,13 @@ function render() {
   let extra = { total: 0, html: '' };
   // A search, or a category button: both also list the everyday shelf prices.
   const browse = q.length >= 2 || cat !== 'all' || mineOnly;
-  if (browse) { if (shelf) extra = shelfHtml(q); else loadShelf(); }
+  if (browse) { if (shelf) extra = shelfHtml(q); else if (!shelfFailed) loadShelf(); }
   $('list').innerHTML += extra.html;
   // Stores whose prices cannot be read here: one tap to the same search there, so the person can still compare.
   const enc = encodeURIComponent(q);
   $('more').innerHTML = q.length >= 2 ? 'أمازون لا يسمح بقراءة أسعاره: <a href="https://www.amazon.sa/s?k=' + enc + '" target="_blank" rel="noopener">ابحث فيه</a>' : '';
-  $('info').textContent = groups.size + extra.total ? 'العروض: ' + groups.size + (browse ? ' · أسعار الرف: ' + extra.total : '') : (browse && !shelf ? 'جارٍ البحث…' : offers.length || q ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
+  const wait = browse && !shelf ? (shelfFailed ? ' · تعذّر تحميل الأسعار، اضغط لإعادة المحاولة' : ' · جارٍ تحميل أسعار الرف…') : '';
+  $('info').textContent = groups.size + extra.total ? 'العروض: ' + groups.size + (browse ? ' · أسعار الرف: ' + extra.total : '') + wait : (browse && !shelf ? 'جارٍ تحميل أسعار الرف…' : offers.length || q ? 'لا نتائج.' : 'لا توجد عروض لمدينتك اليوم بعد.');
 }
 
 // The chain's own category when it has one; produce only from its fruit-and-vegetables aisle ("رقائق البطاطس" is chips).
@@ -99,15 +100,17 @@ const shelfCat = it => {
   return x === 'produce' ? 'other' : x;
 };
 // Everyday shelf prices of the whole catalogue (shelf.json), loaded the first time someone searches.
-let shelfStamp = '';
+let shelfStamp = '', shelfFailed = false, shelfAt = Date.now();
 function loadShelf(fresh) {
+  shelfFailed = false;
   shelfLoading = (!fresh && shelfLoading) || fetch('shelf.json', { cache: fresh ? 'reload' : 'no-cache' }).then(r => (shelfStamp = r.headers.get('last-modified') || '', r.json())).then(d => {
     // The chain's own category (it.c) helps both the search and the category buttons.
     shelf = d.items.map(it => (it.k = fold(it.n + ' ' + (it.e || '') + ' ' + it.br + ' ' + it.b + ' ' + it.c), it.cat = shelfCat(it), it));
+    shelfAt = Date.now();
     shelfIndex = new Map(shelf.flatMap(it => shelfIds(it).map(id => [id, it])));
     drawBasket();
     render();
-  }, () => { shelf = []; });
+  }, () => { shelfLoading = null; shelfFailed = true; render(); }); // not []: that would hide every shelf price until a reload
   return shelfLoading;
 }
 const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/', ninja: 'https://ananinja.com/sa/ar/product/', hungerstation: 'https://hungerstation.com/sa-ar/hmarket/product/', noon: 'https://minutes.noon.com/saudi-ar/now-product/' };
@@ -165,7 +168,7 @@ async function recheck() {
   if (!shelf) return;
   try {
     const r = await fetch('shelf.json', { method: 'HEAD', cache: 'no-cache' });
-    if ((r.headers.get('last-modified') || '') !== shelfStamp) loadShelf(true);
+    if ((r.headers.get('last-modified') || '') !== shelfStamp && Date.now() - shelfAt > 36e5) loadShelf(true);
   } catch (e) { /* offline: keep what is shown */ }
 }
 setInterval(recheck, 15 * 60 * 1000);
@@ -182,7 +185,8 @@ async function start() {
 $('cities').onclick = e => { const b = e.target.closest('[data-city]'); if (b) { $('dlg').close(); loadCity(b.dataset.city); } };
 $('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { cat = b.dataset.c; drawCats(); render(); } };
 $('pick').onclick = () => $('dlg').showModal();
-let typing; $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 150); };
+let typing; $('info').onclick = () => { if (shelfFailed) { loadShelf(); render(); } };
+$('q').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 150); };
 const drawMine = () => { $('mineBtn').textContent = mineOnly ? 'كل المنتجات' : '♥ منتجاتي المفضلة'; $('mineBtn').setAttribute('aria-pressed', mineOnly); };
 $('mineBtn').onclick = () => { mineOnly = !mineOnly; drawMine(); render(); };
 $('list').addEventListener('click', e => {
