@@ -177,7 +177,7 @@ async function loadCity(id) {
   render();
 }
 
-// Prices change every 3 hours: an open page checks every 15 minutes (and when it comes back to the front)
+// Prices change every 6 hours: an open page checks every 15 minutes (and when it comes back to the front)
 // and redraws with the new prices, so favourites never show yesterday's price.
 async function recheck() {
   if (document.hidden || !city) return;

@@ -1,7 +1,7 @@
 name: daily offers
 on:
   schedule:
-    - cron: "0 */3 * * *"   # every 3 hours: the stores' sites cannot be read from the visitor's browser, so this is how fresh prices get
+    - cron: "0 */6 * * *"   # every 6 hours: the stores cannot be read from the visitor browser, and each run adds a copy of the price files to the repository
   workflow_dispatch:
 concurrency:   # a run still going when the next starts: the next waits instead of both writing
   group: prices
