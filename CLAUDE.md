@@ -10,7 +10,7 @@ When writing, reviewing, or refactoring code in this repository, enforce the fol
    - **Self-Hosted Delivery:** keep the free `.woff2` files locally in the project (`docs/fonts/`, local CSS `@font-face`), never external CDN links, for speed and user privacy.
 
 2. **AI Provider & Cost Optimization:**
-   - Use the **DeepSeek API** (`deepseek-chat` / `deepseek-reasoner`) instead of OpenAI / ChatGPT for any AI task: document/receipt parsing (Sanad / flyer extraction) and text normalization. (Project rule: ask the owner before wiring DeepSeek in; today the scraper is deterministic and uses no model.)
+   - Use the **DeepSeek API** (`deepseek-chat` / `deepseek-reasoner`) instead of OpenAI / ChatGPT for any AI task: document/receipt parsing (Sanad / flyer extraction) and text normalization. (Owner approved: `scraper/sources.py` `_ai_names` cleans D4D flyer titles with `deepseek-chat`; it may only copy words from the title, prices never pass through it, key = GitHub secret `DEEPSEEK_API_KEY`. Shelf scrapers stay deterministic.)
    - **Strict Grounding:** extracted product names, prices and receipt/offer details must strictly match source data; never hallucinate or interpolate missing values.
    - Prefer deterministic parsers for repetitive HTML/JSON extraction.
 

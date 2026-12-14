@@ -128,5 +128,18 @@ class Wafer(unittest.TestCase):
         shelf._speed_up("x.test")
         self.assertLess(shelf._PACE["x.test"]["gap"], 0.25)
 
+    def test_deepseek_names_must_be_copied_from_title(self):
+        import io, json, os, unittest.mock as m, sources
+        cache = {"1": ["عروض بنده حليب المراعي كامل الدسم 1 لتر السعر 5", "2099-01-01"], "2": ["عروض بنده شاي ليبتون 100 كيس", "2099-01-01"]}
+        reply = {"choices": [{"message": {"content": json.dumps({"names": {"1": "حليب المراعي كامل الدسم 1 لتر", "2": "شاي ليبتون ذهبي"}})}}]}
+        resp = m.MagicMock(); resp.__enter__.return_value.read.return_value = json.dumps(reply).encode()
+        with m.patch.dict(os.environ, {"DEEPSEEK_API_KEY": "k"}), m.patch("urllib.request.urlopen", return_value=resp):
+            sources._ai_names(cache, {"1", "2"}, {"1": "بنده", "2": "بنده"})
+        self.assertEqual(cache["1"][2], "حليب المراعي كامل الدسم 1 لتر")  # a copy of the title: kept
+        self.assertEqual(cache["2"][2], "")                              # "ذهبي" is not in the title: refused
+        with m.patch.dict(os.environ, {}, clear=True), m.patch("urllib.request.urlopen") as u:
+            sources._ai_names({"3": ["x y", None]}, {"3"}, {"3": "s"})
+            u.assert_not_called()                                         # no key: nothing is sent
+
 if __name__ == "__main__":
     unittest.main()

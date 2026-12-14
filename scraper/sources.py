@@ -7,6 +7,7 @@ by D4D (it says so on every product), so the site links each offer to its D4D pa
 """
 import html
 import json
+import os
 import pathlib
 import re
 import time
@@ -97,11 +98,45 @@ def _product(url):
     return " ".join(title.split()), m.group(1) if m else None
 
 
+def _ai_names(cache, ids, store_of):
+    """DeepSeek cleans product names out of flyer page titles. It may only COPY words from the title, in order:
+    anything else is dropped here and the plain parser's name is used. Prices never go through it.
+    Needs the DEEPSEEK_API_KEY secret; without it nothing is sent. Only public flyer titles leave this machine."""
+    key = os.environ.get("DEEPSEEK_API_KEY", "")
+    todo = [i for i in ids if len(cache[i]) < 3]
+    if not key or not todo:
+        return
+    done = bad = 0
+    for k in range(0, len(todo), 40):
+        batch = todo[k:k + 40]
+        ask = [{"id": i, "title": cache[i][0], "store": store_of[i]} for i in batch]
+        body = {"model": "deepseek-chat", "temperature": 0, "response_format": {"type": "json_object"}, "messages": [
+            {"role": "system", "content": "Each item is a supermarket flyer page title. Return JSON {\"names\": {id: name}}. "
+             "name = the product name only, copied exactly from the title: same words, same order, nothing added, "
+             "without the store name, price, dates or marketing words. Use \"\" when the title has no product name."},
+            {"role": "user", "content": json.dumps(ask, ensure_ascii=False)}]}
+        try:
+            req = urllib.request.Request("https://api.deepseek.com/chat/completions", json.dumps(body).encode(),
+                                         {"Content-Type": "application/json", "Authorization": "Bearer " + key, "User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                names = json.loads(json.loads(r.read())["choices"][0]["message"]["content"])["names"]
+        except Exception:
+            bad += len(batch)  # not cached: asked again next run
+            continue
+        for i in batch:
+            n = " ".join(str(names.get(i, "")).split())
+            t, w = cache[i][0].split(), n.split()
+            ok = bool(w) and any(t[s:s + len(w)] == w for s in range(len(t) - len(w) + 1))  # strict grounding: a copy of the title
+            cache[i] = cache[i][:2] + [n if ok else ""]
+            done += 1
+    print(f"deepseek: {done} titles read, {bad} not asked (error)")
+
+
 def d4d():
     today = time.strftime("%Y-%m-%d")
     cache = json.loads(CACHE.read_text("utf-8")) if CACHE.exists() else {}
     cache = {k: v for k, v in cache.items() if not v[1] or v[1] >= today}
-    out, errors = [], 0
+    pending, errors = [], 0
     for slug, city in D4D_CITIES.items():
         for cat_id, cat in D4D_CATS.items():
             try:
@@ -118,13 +153,17 @@ def d4d():
                     except Exception:
                         errors += 1
                         continue
-                title, until = cache[c["id"]]
-                name = name_from_title(title, c["store"])
-                if not name:
-                    continue
-                store = next((v for k, v in ALIAS.items() if k in c["store"]), "d4d:" + c["store"])
-                out.append({"name": name, "store": store, "sn": c["store"], "price": c["price"], "was": c["was"],
-                            "until": until, "url": c["href"], "img": c["img"], "cat": cat, "cities": [city]})
+                pending.append((c, cat, city))
+    _ai_names(cache, {c["id"] for c, _, _ in pending}, {c["id"]: c["store"] for c, _, _ in pending})
+    out = []
+    for c, cat, city in pending:
+        title, until = cache[c["id"]][:2]
+        name = (cache[c["id"]][2:3] or [""])[0] or name_from_title(title, c["store"])
+        if not name:
+            continue
+        store = next((v for k, v in ALIAS.items() if k in c["store"]), "d4d:" + c["store"])
+        out.append({"name": name, "store": store, "sn": c["store"], "price": c["price"], "was": c["was"],
+                    "until": until, "url": c["href"], "cat": cat, "cities": [city]})
     CACHE.write_text(json.dumps(cache, ensure_ascii=False), "utf-8")
     print(f"d4d: {len(out)} rows, {errors} failed requests, {len(cache)} cached products")
     return out
