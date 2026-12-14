@@ -2,6 +2,11 @@
 // وفر: the city is picked once and kept in this browser; only that city's file is loaded,
 // so stores without a branch there never show up.
 const $ = id => document.getElementById(id);
+// localStorage can throw (private mode, full) or hold a broken value: neither may stop the page from loading.
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const put = (k, v) => { try { localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); } catch (e) { /* keep working without saving */ } };
+// Links come from scraped data: only http(s) may be opened.
+const safeUrl = u => /^https?:\/\//i.test(u) ? u : '#';
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 // Keywords are in the folded form the job writes to "key" (ة→ه, ى→ي, أ→ا).
 const CATS = [
@@ -17,7 +22,7 @@ const CATS = [
 let cities = [], stores = {}, offers = [], cat = 'all', city = '', shelf = null, shelfLoading = null;
 // Favourite products: "o:<key>" for an offer, "<store>:<page>" for each chain page of a shelf product
 // (a product keeps its pages when tomorrow's run joins it with another chain).
-let mine = new Set(JSON.parse(localStorage.getItem('wafer-mine') || '[]')), mineOnly = false;
+let mine = new Set(load('wafer-mine', [])), mineOnly = false;
 const shelfIds = it => Object.entries(it.u).map(([s, u]) => s + ':' + u);
 const heart = (ids, on) => '<button type="button" class="heart" data-ids="' + esc(ids.join('|')) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'إزالة من منتجاتي المفضلة' : 'إضافة إلى منتجاتي المفضلة') + '">' + (on ? '♥' : '♡') + '</button>';
 
@@ -51,7 +56,7 @@ const storeName = o => stores[o.store] ? stores[o.store].ar : (o.sn || o.store);
 // The three cheapest stores for one product, cheapest first: [[store-ish, price, url]] already sorted.
 // One row per store (its cheapest), since a chain can list the same item in two flyers.
 const top3 = list => '<ol class="top3">' + list.filter((r, i) => list.findIndex(x => storeName(x[0]) === storeName(r[0])) === i).slice(0, 3).map(([o, p, url]) =>
-  '<li><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(storeName(o)) + '</a><span>' + money(p) + '</span></li>').join('') + '</ol>';
+  '<li><a href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener">' + esc(storeName(o)) + '</a><span>' + money(p) + '</span></li>').join('') + '</ol>';
 
 // "باقي ٥ أيام" instead of the end date (Arabic number agreement: يوم، يومان، أيام، يومًا).
 const left = until => {
@@ -72,10 +77,10 @@ function render() {
   $('list').innerHTML = [...groups.values()].map(g => {
     g.sort((a, b) => a.price - b.price);
     const best = g[0];
-    return '<article class="card">' + (best.img ? '<img class="pic" src="' + esc(best.img) + '" alt="" loading="lazy">' : '') + '<h3>' + heart(['o:' + best.key], mine.has('o:' + best.key)) + esc(best.name) + '</h3>' +
+    return '<article class="card">' + (best.img ? '<img class="pic" src="' + esc(safeUrl(best.img)) + '" alt="" loading="lazy">' : '') + '<h3>' + heart(['o:' + best.key], mine.has('o:' + best.key)) + esc(best.name) + '</h3>' +
       '<div class="best"><b>' + money(best.price) + '</b>' + (best.was ? '<span class="was">' + money(best.was) + '</span>' : '') +
       '<span class="tag">الأرخص: ' + esc(storeName(best)) + '</span></div>' +
-      '<div class="muted">' + (best.until ? left(best.until) + ' · ' : '') + '<a href="' + esc(best.url) + '" target="_blank" rel="noopener">النشرة</a></div>' +
+      '<div class="muted">' + (best.until ? left(best.until) + ' · ' : '') + '<a href="' + esc(safeUrl(best.url)) + '" target="_blank" rel="noopener">النشرة</a></div>' +
       top3(g.map(o => [o, o.price, o.url])) + addBtn(['o:' + best.key], best.name) +
       '</article>';
   }).join('');
@@ -100,7 +105,7 @@ const shelfCat = it => {
   return x === 'produce' ? 'other' : x;
 };
 // Everyday shelf prices of the whole catalogue (shelf.json), loaded the first time someone searches.
-let shelfStamp = '', shelfFailed = false, shelfLeft = 0, shelfAt = Date.now();
+let retried = false, shelfStamp = '', shelfFailed = false, shelfLeft = 0, shelfAt = Date.now();
 function loadShelf(fresh) {
   shelfFailed = false;
   if (!fresh && shelfLoading) return shelfLoading;
@@ -116,11 +121,13 @@ function loadShelf(fresh) {
         // The chain's own category (it.c) helps both the search and the category buttons.
         it.k = fold(it.n + ' ' + (it.e || '') + ' ' + it.br + ' ' + it.c); it.cat = shelfCat(it);
       }
-      rows = rows.concat(items); shelf = rows; shelfLeft--; got++;
+      rows = rows.concat(items); shelfLeft--; got++;
+      if (fresh && shelfLeft > 0) return; // refresh: keep showing the old catalogue until every part is in
+      shelf = rows;
       shelfIndex = new Map(rows.flatMap(it => shelfIds(it).map(id => [id, it])));
       drawBasket(); render();
     })));
-  }).then(() => { shelfAt = Date.now(); }, () => { shelfLoading = null; shelfFailed = true; shelfLeft = 0; render(); });
+  }).then(() => { shelfAt = Date.now(); retried = false; }, () => { shelfLoading = null; shelfLeft = 0; if (retried) { shelfFailed = true; render(); } else { retried = true; setTimeout(() => loadShelf(fresh), 3000); } });
   return shelfLoading;
 }
 const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/', ninja: 'https://ananinja.com/sa/ar/product/', hungerstation: 'https://hungerstation.com/sa-ar/hmarket/product/', noon: 'https://minutes.noon.com/saudi-ar/now-product/' };
@@ -159,7 +166,7 @@ function drawCats() {
 async function loadCity(id) {
   const c = cities.find(x => x.id === id);
   if (!c) return $('dlg').showModal();
-  localStorage.setItem('wafer-city', id);
+  put('wafer-city', id);
   city = id;
   $('where').textContent = '📍 ' + c.ar;
   try {
@@ -189,7 +196,7 @@ async function start() {
   stores = Object.fromEntries(stores.map(s => [s.id, s]));
   $('cities').innerHTML = cities.map(c => '<button type="button" data-city="' + c.id + '">' + esc(c.ar) + '</button>').join('');
   drawCats();
-  loadCity(localStorage.getItem('wafer-city'));
+  loadCity((() => { try { return localStorage.getItem('wafer-city'); } catch (e) { return null; } })());
 }
 
 $('cities').onclick = e => { const b = e.target.closest('[data-city]'); if (b) { $('dlg').close(); loadCity(b.dataset.city); } };
@@ -214,20 +221,21 @@ $('list').addEventListener('click', e => {
 // Account (cloud.js): the list is kept on this device and, when signed in, in the person's own record.
 // First like or first basket item without an account: offer a name and password once, so both follow the person to any device.
 function askAccount() {
-  if (window.cloud && cloud.ready && !cloud.user && !localStorage.getItem('wafer-asked')) { localStorage.setItem('wafer-asked', '1'); $('acct').showModal(); }
+  if (window.cloud && cloud.ready && !cloud.user && !load('wafer-asked', '')) { put('wafer-asked', '1'); $('acct').showModal(); }
 }
 function saveMine() {
-  localStorage.setItem('wafer-mine', JSON.stringify([...mine]));
+  put('wafer-mine', [...mine]);
   if (window.cloud && cloud.user) cloud.save({ mine: [...mine] }).catch(() => {});
 }
 window.onCloud = (name, data) => {
   $('acctBtn').hidden = false;
   $('acctBtn').textContent = name === null ? 'دخول' : '👤 ' + (name || $('uName').value.trim()) + ' · خروج'; // a new account has no name on the first call
   if (name === null) return;
-  (data.mine || []).forEach(x => mine.add(x)); // this device's likes join the saved ones
+  (Array.isArray(data.mine) ? data.mine : []).forEach(x => mine.add(x)); // this device's likes join the saved ones
   // Same for the basket: saved items first, then this device's items not already in it.
-  const have = new Set((data.basket || []).map(b => b.ids.join('|')));
-  basket = (data.basket || []).concat(basket.filter(b => !have.has(b.ids.join('|'))));
+  const have = new Set((Array.isArray(data.basket) ? data.basket : []).filter(b => b && Array.isArray(b.ids)).map(b => b.ids.join('|')));
+  const cloudBasket = (Array.isArray(data.basket) ? data.basket : []).filter(b => b && Array.isArray(b.ids) && b.ids.length && b.q > 0);
+  basket = cloudBasket.concat(basket.filter(b => !have.has(b.ids.join('|'))));
   saveMine(); saveBasket(); drawMine(); render();
   if ($('acct').open) $('acct').close();
 };
@@ -248,10 +256,10 @@ $('acctForm').onsubmit = async e => {
 drawMine();
 // Basket: each item goes to the store where it is cheapest in this city; the list can be sent on WhatsApp grouped by store.
 // Saved on this device: [{ids, n, q, last: {store name: price}}]; "last" keeps a price when an offer has ended.
-let basket = JSON.parse(localStorage.getItem('wafer-basket') || '[]'), shelfIndex = null;
+let basket = load('wafer-basket', []).filter(b => b && Array.isArray(b.ids) && b.ids.length && b.q > 0), shelfIndex = null;
 const addBtn = (ids, n) => '<button type="button" class="add" data-ids="' + esc(ids.join('|')) + '" data-n="' + esc(n) + '">＋ السلة</button>';
 const saveBasket = () => {
-  localStorage.setItem('wafer-basket', JSON.stringify(basket));
+  put('wafer-basket', basket);
   if (window.cloud && cloud.user) cloud.save({ basket }).catch(() => {});
   drawBasket();
 };
