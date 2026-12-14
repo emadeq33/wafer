@@ -15,10 +15,14 @@ button.on{background:var(--blue);color:#fff}
 header button{margin-inline-start:auto;border-color:var(--gold);color:#fff;background:transparent}
 main{max-width:900px;margin:auto;padding:12px}
 input{width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #ccd}
+#q{padding:14px 18px;border-radius:999px;border:1px solid #dde3ee;background:#fff;box-shadow:0 1px 4px #0001;font-size:1.05rem}
+.hero{margin:18px 0 14px}.hero h2{margin:0;font-size:clamp(1.6rem,6vw,2.4rem);line-height:1.25}.hero h2 em{font-style:normal;color:var(--gold)}
+.hero p{margin:6px 0 0;color:var(--muted)}
 .cats{display:flex;gap:6px;overflow-x:auto;margin:10px 0}
-.cats button{white-space:nowrap}
+.cats button{white-space:nowrap;border-radius:999px;border-color:#dde3ee;padding:7px 16px}
+.cats button.on{border-color:var(--blue)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
-.card{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 1px 3px #0001}
+.card{background:var(--card);border-radius:20px;padding:16px;box-shadow:0 1px 3px #0001,0 6px 18px #0b1f4410}
 .card h3{margin:0 0 6px;font-size:1rem}
 .best{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .best b{font-size:1.3rem;color:var(--blue)}
@@ -53,6 +57,7 @@ dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
 <body>
 <header><h1>وفر</h1><span id="where"></span><button id="pick" type="button">تغيير المدينة</button><button id="acctBtn" type="button" hidden>دخول</button></header>
 <main>
+  <div class="hero"><h2>أرخص سعر لكل غرض، <em>في مدينتك.</em></h2><p>قارن بين بنده والتميمي ونينجا وهنقرستيشن ونون وغيرها في مكان واحد.</p></div>
   <input id="q" type="search" placeholder="ابحث عن صنف، مثل: حليب ندى" aria-label="بحث">
   <button id="mineBtn" type="button" aria-pressed="false">منتجاتي المفضلة</button>
   <button id="basketBtn" type="button">🛒 السلة</button>
