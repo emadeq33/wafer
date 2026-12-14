@@ -59,7 +59,7 @@ def clean(raw, stores, src=""):
     return {"name": name, "key": loose(name), "store": raw["store"], "price": round(price, 2),
             "was": round(was, 2) if was and was > price else None, "size": amount, "unit": unit,
             "until": raw.get("until"), "url": raw.get("url", ""), "src": src, "cities": raw.get("cities"),
-            "sn": raw.get("sn", ""), "cat": raw.get("cat", ""), "img": raw.get("img", ""), "brand": brand_of(name, loose)}
+            "sn": raw.get("sn", ""), "cat": raw.get("cat", ""), "brand": brand_of(name, loose)}
 
 
 def cities_of(store, all_cities):

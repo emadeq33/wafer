@@ -110,5 +110,23 @@ class Wafer(unittest.TestCase):
                                it("hungerstation", "ندى زبادي يوناني 6×160 جم", 18)])          # other pack
         self.assertEqual(sorted(len(x["p"]) for x in got), [1, 1, 1, 2])
 
+    def test_same_name_refuses_doubtful_joins(self):
+        import shelf
+        it = lambda s, n, p, br="": {"b": "", "n": n, "br": br, "c": "", "i": "", "p": {s: [p, 0]}, "u": {s: s + n}}
+        # same words and size, but prices 5x apart, or two known and different brands: stay apart
+        far = shelf.same_name([it("hungerstation", "نادك زيت زيتون بكر ممتاز عضوي 1لتر", 10), it("panda", "نادك زيت زيتون بكر ممتاز عضوي 1لتر", 50)])
+        self.assertEqual(len(far), 2)
+        brands = shelf.same_name([it("hungerstation", "نادك زيت زيتون بكر ممتاز عضوي 1لتر", 54, "نادك"), it("panda", "نادك زيت زيتون بكر ممتاز عضوي 1لتر", 55, "المراعي")])
+        self.assertEqual(len(brands), 2)
+
+    def test_robots_and_pace(self):
+        import shelf
+        shelf._ROBOTS["http://x.test"] = None
+        self.assertTrue(shelf.allowed("http://x.test/a"))
+        shelf._slow_down("x.test", 0)
+        self.assertGreaterEqual(shelf._PACE["x.test"]["gap"], 0.25)
+        shelf._speed_up("x.test")
+        self.assertLess(shelf._PACE["x.test"]["gap"], 0.25)
+
 if __name__ == "__main__":
     unittest.main()

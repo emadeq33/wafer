@@ -77,10 +77,10 @@ function render() {
   $('list').innerHTML = [...groups.values()].map(g => {
     g.sort((a, b) => a.price - b.price);
     const best = g[0];
-    return '<article class="card">' + (best.img ? '<img class="pic" src="' + esc(safeUrl(best.img)) + '" alt="" loading="lazy">' : '') + '<h3>' + heart(['o:' + best.key], mine.has('o:' + best.key)) + esc(best.name) + '</h3>' +
+    return '<article class="card">' + '<h3>' + heart(['o:' + best.key], mine.has('o:' + best.key)) + esc(best.name) + '</h3>' +
       '<div class="best"><b>' + money(best.price) + '</b>' + (best.was ? '<span class="was">' + money(best.was) + '</span>' : '') +
       '<span class="tag">الأرخص: ' + esc(storeName(best)) + '</span></div>' +
-      '<div class="muted">' + (best.until ? left(best.until) + ' · ' : '') + '<a href="' + esc(safeUrl(best.url)) + '" target="_blank" rel="noopener">النشرة</a></div>' +
+      '<div class="muted">' + (best.until ? left(best.until) + ' · ' : '') + '<a href="' + esc(safeUrl(best.url)) + '" target="_blank" rel="noopener">النشرة</a> · <span class="src">سعر مقروء آليًا من النشرة، تحقق منه</span></div>' +
       top3(g.map(o => [o, o.price, o.url])) + addBtn(['o:' + best.key], best.name) +
       '</article>';
   }).join('');
@@ -130,7 +130,7 @@ function loadShelf(fresh) {
   }).then(() => { shelfAt = Date.now(); retried = false; }, () => { shelfLoading = null; shelfLeft = 0; if (retried) { shelfFailed = true; render(); } else { retried = true; setTimeout(() => loadShelf(fresh), 3000); } });
   return shelfLoading;
 }
-const IMG = 'https://images.todoorstep.com/product/', LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/', ninja: 'https://ananinja.com/sa/ar/product/', hungerstation: 'https://hungerstation.com/sa-ar/hmarket/product/', noon: 'https://minutes.noon.com/saudi-ar/now-product/' };
+const LINK = { panda: 'https://panda.sa/ar/p/', tamimi: 'https://www.tamimimarkets.com/products/', ninja: 'https://ananinja.com/sa/ar/product/', hungerstation: 'https://hungerstation.com/sa-ar/hmarket/product/', noon: 'https://minutes.noon.com/saudi-ar/now-product/' };
 const here = s => !stores[s] || stores[s].cities === 'all' || stores[s].cities.split(' ').includes(city);
 function shelfHtml(q) {
   const ts = terms(q), find = (need, fz) => {
@@ -152,7 +152,7 @@ function shelfHtml(q) {
   hits.sort((a, b) => b.rows.length - a.rows.length || a.it.n.length - b.it.n.length);
   return { total: hits.length, html: hits.slice(0, 60).map(({ it, rows }) => {
     const [s0, [p0, w0]] = rows[0];
-    return '<article class="card">' + (it.i ? '<img class="pic" src="' + IMG + esc(it.i) + '/Ar.jpg" alt="" loading="lazy">' : '') + '<h3>' + heart(shelfIds(it), shelfIds(it).some(x => mine.has(x))) + esc(it.n) + '</h3>' +
+    return '<article class="card">' + '<h3>' + heart(shelfIds(it), shelfIds(it).some(x => mine.has(x))) + esc(it.n) + '</h3>' +
       '<div class="best"><b>' + money(p0) + '</b>' + (w0 ? '<span class="was">' + money(w0) + '</span>' : '') + '<span class="tag">الأرخص: ' + esc(storeName({ store: s0 })) + '</span><span class="shelf">سعر الرف</span></div>' +
       top3(rows.map(([s, [p]]) => [{ store: s }, p, LINK[s] + it.u[s]])) + addBtn(shelfIds(it), it.n) + '</article>';
   }).join('') };
@@ -221,14 +221,13 @@ $('list').addEventListener('click', e => {
 // Account (cloud.js): the list is kept on this device and, when signed in, in the person's own record.
 // First like or first basket item without an account: offer a name and password once, so both follow the person to any device.
 function askAccount() {
-  if (window.cloud && cloud.ready && !cloud.user && !load('wafer-asked', '')) { put('wafer-asked', '1'); $('acct').showModal(); }
+  if (window.cloud && !cloud.user && !load('wafer-asked', '')) { put('wafer-asked', '1'); openAcct(); }
 }
 function saveMine() {
   put('wafer-mine', [...mine]);
   if (window.cloud && cloud.user) cloud.save({ mine: [...mine] }).catch(() => {});
 }
 window.onCloud = (name, data) => {
-  $('acctBtn').hidden = false;
   $('acctBtn').textContent = name === null ? 'دخول' : '👤 ' + (name || $('uName').value.trim()) + ' · خروج'; // a new account has no name on the first call
   if (name === null) return;
   (Array.isArray(data.mine) ? data.mine : []).forEach(x => mine.add(x)); // this device's likes join the saved ones
@@ -237,14 +236,35 @@ window.onCloud = (name, data) => {
   const cloudBasket = (Array.isArray(data.basket) ? data.basket : []).filter(b => b && Array.isArray(b.ids) && b.ids.length && b.q > 0);
   basket = cloudBasket.concat(basket.filter(b => !have.has(b.ids.join('|'))));
   saveMine(); saveBasket(); drawMine(); render();
-  if ($('acct').open) $('acct').close();
+  drawAcct();
+  if (cloud.user && $('acct').open && !$('acctMsg').textContent) $('acct').close();
 };
-$('acctBtn').onclick = () => cloud.user ? cloud.logout() : $('acct').showModal();
+// Google's scripts load only when the account dialog is first opened (or the person was already signed in).
+function drawAcct() {
+  const u = window.cloud && cloud.user;
+  $('acctOut').hidden = !!u; $('acctIn').hidden = !u;
+  if (u) $('acctName').textContent = u.displayName || $('uName').value.trim();
+}
+async function openAcct() {
+  $('acctMsg').textContent = ''; $('acctErr').textContent = '';
+  try { await cloud.init(); } catch (e) { $('acctErr').textContent = 'تعذّر الاتصال، حاول مرة أخرى.'; }
+  drawAcct(); $('acct').showModal();
+}
+$('acctBtn').onclick = openAcct;
+$('acctOutBtn').onclick = () => { $('acct').close(); cloud.logout(); };
+$('acctClose').onclick = () => $('acct').close();
+$('acctDel').onclick = async () => {
+  if (!confirm('سيُحذف حسابك وقوائمك المحفوظة نهائيًا. هل تريد المتابعة؟')) return;
+  try { await cloud.remove(); $('acct').close(); }
+  catch (err) { $('acctMsg').textContent = (err.code || '').includes('requires-recent-login') ? 'للأمان: اخرج ثم ادخل من جديد، ثم أعد الحذف.' : 'تعذّر الحذف، حاول مرة أخرى.'; }
+};
 $('acctSkip').onclick = () => $('acct').close();
 $('acctForm').onsubmit = async e => {
   e.preventDefault();
   $('acctErr').textContent = '';
-  try { await cloud.login($('uName').value, $('uPass').value, e.submitter && e.submitter.value === 'new'); }
+  const isNew = e.submitter && e.submitter.value === 'new';
+  if (isNew && !$('uAge').checked) { $('acctErr').textContent = 'أكّد أن عمرك 13 سنة فأكثر لإنشاء حساب.'; return; }
+  try { await cloud.init(); await cloud.login($('uName').value, $('uPass').value, isNew); }
   catch (err) {
     const c = err.code || '';
     $('acctErr').textContent = c.includes('email-already-in-use') ? 'هذا الاسم مستخدم، اختر اسمًا آخر أو ادخل به.'
@@ -285,7 +305,7 @@ function basketByStore() {
     if (Object.keys(now).length) b.last = now;
     const [s, p] = Object.entries(b.last || {}).sort((x, y) => x[1] - y[1])[0] || ['سعر غير معروف', 0];
     if (!groups.has(s)) groups.set(s, []);
-    groups.get(s).push({ b, i, p });
+    groups.get(s).push({ b, i, p, stale: !Object.keys(now).length });
   });
   return groups;
 }
@@ -300,7 +320,7 @@ function drawBasket() {
     // The message is only what to buy where: the store, then its items (no prices, no totals).
     text += (text ? '\n\n' : '') + s + ':\n' + rows.map(r => '- ' + r.b.n + (r.b.q > 1 ? ' ×' + r.b.q : '')).join('\n');
     return '<section class="bstore"><h3>من ' + esc(s) + '</h3>' + rows.map(r =>
-      '<div class="brow"><span>' + esc(r.b.n) + '</span><span class="qty"><button type="button" data-i="' + r.i + '" data-d="-1" aria-label="أنقص">−</button>' + r.b.q +
+      '<div class="brow"><span>' + esc(r.b.n) + (r.stale ? ' <small class="stale">آخر سعر معروف</small>' : '') + '</span><span class="qty"><button type="button" data-i="' + r.i + '" data-d="-1" aria-label="أنقص">−</button>' + r.b.q +
       '<button type="button" data-i="' + r.i + '" data-d="1" aria-label="زد">+</button></span><b>' + (r.p ? money(r.p * r.b.q) : '') + '</b>' +
       '<button type="button" class="del" data-i="' + r.i + '" aria-label="احذف">✕</button></div>').join('') +
       '<div class="muted">المجموع من ' + esc(s) + ': ' + money(sub) + '</div></section>';

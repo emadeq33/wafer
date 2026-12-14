@@ -12,7 +12,7 @@ import re
 import time
 import urllib.request
 
-UA = "Mozilla/5.0 (compatible; WaferBot/1.0)"
+UA = "WaferBot/1.0 (+https://emadeq33.github.io/wafer/)"
 BASE = "https://d4donline.com/ar/saudi-arabia"
 # Page titles, not names, so a better name_from_title applies without fetching the pages again.
 CACHE = pathlib.Path(__file__).with_name("d4d_titles.json")

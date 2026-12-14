@@ -13,23 +13,75 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import urllib.robotparser
 from concurrent.futures import ThreadPoolExecutor
 
-UA = "Mozilla/5.0 (compatible; WaferBot/1.0)"
+UA = "WaferBot/1.0 (+https://emadeq33.github.io/wafer/)"  # says who we are and where to complain
 MAX_SECONDS = 100 * 60  # stop fetching after this and keep the last run's prices for the rest
 
 
 ERRORS = {}  # why pages failed, for the run log: {"429": n, "timeout": n}
+_PACE, _ROBOTS, _LOCK = {}, {}, threading.Lock()  # per host: {"gap", "next"} seconds between requests; parsed robots.txt
+
+
+def allowed(url):
+    """robots.txt of the host says whether our bot may fetch this url. No robots.txt (or unreadable) means allowed."""
+    host = urllib.parse.urlsplit(url)
+    base = f"{host.scheme}://{host.netloc}"
+    with _LOCK:
+        if base not in _ROBOTS:
+            rp = urllib.robotparser.RobotFileParser()
+            try:
+                with urllib.request.urlopen(urllib.request.Request(base + "/robots.txt", headers={"User-Agent": UA}), timeout=15) as r:
+                    rp.parse(r.read().decode("utf-8", "ignore").splitlines())
+            except Exception:
+                rp = None
+            _ROBOTS[base] = rp
+        rp = _ROBOTS[base]
+    return rp is None or rp.can_fetch("WaferBot", url)
+
+
+def _wait(host):
+    """One shared pace per host: all workers together never go faster than its current gap."""
+    with _LOCK:
+        p = _PACE.setdefault(host, {"gap": 0.0, "next": 0.0})
+        at = max(time.time(), p["next"])
+        p["next"] = at + p["gap"]
+    time.sleep(max(0, at - time.time()))
+
+
+def _slow_down(host, retry_after):
+    with _LOCK:
+        p = _PACE.setdefault(host, {"gap": 0.0, "next": 0.0})
+        p["gap"] = min(max(p["gap"] * 2, 0.25), 10)  # 429 / 503: back off, doubling up to 10 s
+        p["next"] = max(p["next"], time.time() + min(retry_after, 60))
+
+
+def _speed_up(host):
+    with _LOCK:
+        p = _PACE.setdefault(host, {"gap": 0.0, "next": 0.0})
+        p["gap"] = p["gap"] * 0.95 if p["gap"] > 0.02 else 0.0
 
 
 def _get(url, tries=3, wait=0.5):
+    if not allowed(url):
+        ERRORS["robots"] = ERRORS.get("robots", 0) + 1
+        return None
+    host = urllib.parse.urlsplit(url).netloc
     for i in range(tries):
+        _wait(host)
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=30) as r:
-                return r.read().decode("utf-8", "ignore")
+                body = r.read().decode("utf-8", "ignore")
+            _speed_up(host)
+            return body
         except Exception as e:
-            why = str(getattr(e, "code", "") or type(e).__name__)
+            code = getattr(e, "code", "")
+            why = str(code or type(e).__name__)
             ERRORS[why] = ERRORS.get(why, 0) + 1
+            if code in (429, 503):
+                ra = getattr(e, "headers", None) and e.headers.get("Retry-After", "")
+                _slow_down(host, int(ra) if ra and ra.isdigit() else 0)
             time.sleep(wait * (i + 1))
     return None
 
@@ -288,6 +340,15 @@ def _pairs(words):
     return {w[k:k + 2] for w in words for k in range(len(w) - 1)}
 
 
+def _plausible(a, b):
+    """A name match is only a guess: refuse it when both brands are known and differ, or the prices are far apart."""
+    from wafer import loose
+    if a["br"] and b["br"] and loose(a["br"]) != loose(b["br"]) and loose(a["br"]) not in loose(b["br"]) and loose(b["br"]) not in loose(a["br"]):
+        return False
+    pa, pb = min(v[0] for v in a["p"].values()), min(v[0] for v in b["p"].values())
+    return max(pa, pb) <= 2.5 * min(pa, pb)
+
+
 def same_name(items):
     """Joins items that are one product listed without a shared barcode (HungerStation has none, chains word it
     differently): same numbers in the name (size, pack count), same first letters, and one name's words inside the
@@ -325,6 +386,8 @@ def same_name(items):
                     close = len(ga & gb) / len(ga | gb)
                     if close < 0.8:
                         continue
+                if not _plausible(items[i], items[j]):
+                    continue
                 pairs.append((close, i, j))
         for _, i, j in sorted(pairs, reverse=True):  # closest names first
             ri, rj = root(i), root(j)
@@ -393,9 +456,8 @@ def write_parts(folder, today, items):
     slim = []
     for it in items:
         x = {"n": it["n"], "p": {st: v[:2] if v[1] else v[0] for st, v in it["p"].items()}, "u": it["u"], "c": it["c"]}
-        for k in ("e", "i"):
-            if it.get(k):
-                x[k] = it[k]
+        if it.get("e"):  # no "i": product photos were hotlinked from another site, so the site shows none
+            x["e"] = it["e"]
         if it["br"] and it["br"] not in it["n"]:
             x["br"] = it["br"]
         slim.append(x)
