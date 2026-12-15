@@ -17,6 +17,19 @@ class Wafer(unittest.TestCase):
         self.assertEqual(wafer.size_of("دجاج ساديا 1200 جم"), (1.2, "kg"))
         self.assertEqual(wafer.size_of("موز"), (None, None))
 
+    def test_quantity_deals(self):
+        d = wafer.deal_of
+        self.assertEqual(d("ورق حمام كلينكس ٩ + ۳ رول مجاناً", 24), {"n": 12, "per": 2.0, "t": "9 + 3 مجانًا"})
+        self.assertEqual(d("كلينكس 3+9 مجانا", 24)["t"], "9 + 3 مجانًا")  # free part is the smaller number
+        self.assertEqual(d("بيبسي 4 بـ 12 ريال", 12), {"n": 4, "per": 3.0, "t": "4 بـ 12 ريال"})
+        self.assertEqual(d("صابون 4 حبات بسعر 2", 5), {"n": 4, "per": 2.5, "t": "4 بسعر 2"})
+        self.assertEqual(d("حليب المراعي ۱۸ × ۲۰۰ مل", 25.99), {"n": 18, "per": 1.44, "t": "18 حبة"})
+        self.assertEqual(d("زبادي ١٦٠ جرام × ٢", 9), {"n": 2, "per": 4.5, "t": "حبتان"})
+        self.assertEqual(d("المراعي حليب مبخر 6×170غ", 10)["t"], "6 حبات")
+        self.assertIsNone(d("حليب ندى ٢ لتر", 9))
+        self.assertIsNone(d("خصم 33 %", 9))
+        self.assertEqual(wafer.clean({"name": "بيبسي 4 بـ 12 ريال", "store": "panda", "price": 12}, STORES)["deal"]["per"], 3.0)
+
     def test_brand(self):
         from brands import brand_of
         self.assertEqual(brand_of("لبنة، الصافي، ٤٠٠ جرام", wafer.loose), "al-safi")

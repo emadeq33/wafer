@@ -46,6 +46,44 @@ def size_of(name):
     return round(float(m.group(1)) * mul, 3), unit
 
 
+_U = "|".join(re.escape(u[0]) for u in _UNITS)
+_EACH = r"(?:حبات|حبه|قطع|قطعه|علب|علبه)?\s*"
+# Quantity deals, read only from words printed in the name (no guessing). Each gives (units, price of one unit, label).
+_DEALS = [
+    # "9 + 3 مجانًا": the offer price buys the whole pack, free units included.
+    (re.compile(r"(\d+)\s*\+\s*(\d+)\s*(?:[^\s\d]+\s*)?مجان"),
+     lambda m, p: (int(m[1]) + int(m[2]), p / (int(m[1]) + int(m[2])),
+                   f"{max(int(m[1]), int(m[2]))} + {min(int(m[1]), int(m[2]))} مجانًا")),
+    # "4 بـ 12 ريال": the total is printed.
+    (re.compile(r"(\d+)\s*" + _EACH + r"بـ?\s*(\d+(?:\.\d+)?)\s*(?:ريال|ر\.?\s?س|sar)"),
+     lambda m, p: (int(m[1]), float(m[2]) / int(m[1]), f"{m[1]} بـ {m[2]} ريال")),
+    # "4 حبات بسعر 2": the offer price is read as the price of one unit.
+    (re.compile(r"(\d+)\s*" + _EACH + r"بسعر\s*(\d+)(?!\s*(?:ريال|ر\.?\s?س|\.\d))"),
+     lambda m, p: (int(m[1]), p * int(m[2]) / int(m[1]), f"{m[1]} بسعر {m[2]}")),
+    # "18 × 200 مل" or "160 جرام × 2": a multipack at the offer price.
+    (re.compile(r"(\d+)\s*[×x]\s*\d+(?:\.\d+)?\s*(?:" + _U + r")(?![\w؀-ۿ])|\d+(?:\.\d+)?\s*(?:" + _U + r")\s*[×x]\s*(\d+)", re.I),
+     lambda m, p: (int(m[1] or m[2]), p / int(m[1] or m[2]), _units(int(m[1] or m[2])))),
+]
+
+
+def _units(n):
+    """Arabic count of pieces: حبتان، ٣–١٠ حبات، ١١ فأكثر حبة."""
+    return "حبتان" if n == 2 else f"{n} حبات" if n <= 10 else f"{n} حبة"
+
+
+def deal_of(name, price):
+    """{"n": units, "per": price of one unit, "t": label} for a quantity deal in the name, or None."""
+    s = loose(name)
+    for rx, read in _DEALS:
+        m = rx.search(s)
+        if not m:
+            continue
+        n, per, label = read(m, price)
+        if 2 <= n <= 200 and 0 < per < price + 1e-9:
+            return {"n": n, "per": round(per, 2), "t": label}
+    return None
+
+
 def clean(raw, stores, src=""):
     """One raw offer checked and shaped for the site, or None when it is not usable."""
     try:
@@ -61,7 +99,8 @@ def clean(raw, stores, src=""):
     return {"name": name, "key": loose(name), "store": raw["store"], "price": round(price, 2),
             "was": round(was, 2) if was and was > price else None, "size": amount, "unit": unit,
             "until": raw.get("until"), "url": raw.get("url", ""), "src": src, "cities": raw.get("cities"),
-            "sn": raw.get("sn", ""), "cat": raw.get("cat", ""), "brand": brand_of(name, loose)}
+            "sn": raw.get("sn", ""), "cat": raw.get("cat", ""), "brand": brand_of(name, loose),
+            "deal": deal_of(name, price)}
 
 
 def cities_of(store, all_cities):
