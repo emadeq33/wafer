@@ -141,5 +141,18 @@ class Wafer(unittest.TestCase):
             sources._ai_names({"3": ["x y", None]}, {"3"}, {"3": "s"})
             u.assert_not_called()                                         # no key: nothing is sent
 
+    def test_run_keeps_state_private_and_reads_legacy_once(self):
+        import json, pathlib, tempfile, shelf
+        row = {"store": "panda", "b": "6281016100110", "n": "شاي تست", "br": "", "c": "", "price": 3.0, "was": None, "url": shelf.PREFIX["panda"] + "a"}
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d); (d / "site").mkdir()
+            old = {"store": "tamimi", "b": "6281016100110", "n": "شاي تست", "br": "", "c": "", "price": 2.0, "was": None, "url": shelf.PREFIX["tamimi"] + "b"}
+            shelf.run(d / "legacy.json", "2026-01-01", lambda: {old["url"]: old}, site=d / "site")          # builds the legacy file
+            n = shelf.run(d / "cache" / "shelf.json", "2026-01-02", lambda: {row["url"]: row}, site=d / "site", legacy=d / "legacy.json")
+            self.assertEqual(n, 1)
+            state = json.loads((d / "cache" / "shelf.json").read_text("utf-8"))["items"]
+            self.assertEqual(sorted(state[0]["p"]), ["panda", "tamimi"])         # the legacy copy's price was carried over
+            self.assertTrue((d / "site" / "shelf-0.json").exists() and not list(d.rglob("*.tmp")))
+
 if __name__ == "__main__":
     unittest.main()

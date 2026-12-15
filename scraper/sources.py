@@ -13,7 +13,7 @@ import re
 import time
 import urllib.request
 
-UA = "WaferBot/1.0 (+https://emadeq33.github.io/wafer/)"
+from shelf import UA, _get as _polite_get, atomic_write
 BASE = "https://d4donline.com/ar/saudi-arabia"
 # Page titles, not names, so a better name_from_title applies without fetching the pages again.
 CACHE = pathlib.Path(__file__).with_name("d4d_titles.json")
@@ -69,24 +69,18 @@ def name_from_title(title, store_ar):
 
 
 def _get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "ar"})
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return r.read().decode("utf-8", "replace")
-        except Exception:
-            if attempt == 2:
-                raise
-            time.sleep(5 * (attempt + 1))
-        finally:
-            time.sleep(0.4)  # polite pace
+    """D4D page text; same robots check, pace and contact UA as the shelf scraper. Raises when the page cannot be read."""
+    body = _polite_get(url, tries=3, wait=5, headers={"Accept-Language": "ar"})
+    if body is None:
+        raise OSError("cannot read " + url)
+    return body
 
 
 def _cards(page):
     for c in re.split(r'(?=<a [^>]*class="product-card")', page)[1:]:
         g = lambda rx: (lambda m: html.unescape(m.group(1)).strip() if m else "")(re.search(rx, c, re.S))
         yield {"href": g(r'href="([^"]+)"'), "id": g(r'data-product-id="(\d+)"'), "store": g(r'data-pic-desc="([^"]*)"'),
-               "img": g(r'data-image-tr="([^"]*)"'), "price": num(g(r'product-amount">(.*?)</p>')),
+               "price": num(g(r'product-amount">(.*?)</p>')),
                "was": num(g(r'sub_txt">(.*?)</p>'))}
 
 
@@ -164,7 +158,7 @@ def d4d():
         store = next((v for k, v in ALIAS.items() if k in c["store"]), "d4d:" + c["store"])
         out.append({"name": name, "store": store, "sn": c["store"], "price": c["price"], "was": c["was"],
                     "until": until, "url": c["href"], "cat": cat, "cities": [city]})
-    CACHE.write_text(json.dumps(cache, ensure_ascii=False), "utf-8")
+    atomic_write(CACHE, json.dumps(cache, ensure_ascii=False))
     print(f"d4d: {len(out)} rows, {errors} failed requests, {len(cache)} cached products")
     return out
 
