@@ -1,5 +1,5 @@
 """Flyer PDFs: find the PDF links on the store's flyer page (or use the pdf_url list), download each (robots-checked, polite pace)
-and turn every page into a 200 DPI PNG with PyMuPDF."""
+and turn every page into a 200 DPI JPEG with PyMuPDF."""
 import re
 import urllib.parse
 
@@ -11,9 +11,10 @@ MAX_PAGES = 40  # per PDF: keeps a run inside the free AI quota
 
 
 def pdf_links(html, base, match=None):
+    """Every .pdf URL in the page, wherever it sits (href, data attribute, script), absolute, first seen first."""
     found = []
-    for href in re.findall(r'href="([^"#]+?\.pdf[^"]*)"', html, re.I):
-        url = urllib.parse.urljoin(base, href.replace("&amp;", "&"))
+    for raw in re.findall(r'(?:https?:)?//[^"\'\s<>\\]+?\.pdf[^"\'\s<>\\]*|(?<=["\'(=])/[^"\'\s<>\\]+?\.pdf[^"\'\s<>\\]*', html, re.I):
+        url = urllib.parse.urljoin(base, raw.replace("&amp;", "&"))
         if url not in found and (not match or re.search(match, url, re.I)):
             found.append(url)
     return found
@@ -22,7 +23,7 @@ def pdf_links(html, base, match=None):
 def render(pdf_bytes, max_pages=MAX_PAGES):
     import pymupdf  # PyMuPDF: only needed when a flyer is really read
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
-        return [doc[i].get_pixmap(dpi=DPI).tobytes("png") for i in range(min(len(doc), max_pages))]
+        return [doc[i].get_pixmap(dpi=DPI).tobytes("jpeg", jpg_quality=85) for i in range(min(len(doc), max_pages))]  # JPEG: a 200 DPI PNG page is ~12 MB
 
 
 def fetch(source):
@@ -36,5 +37,5 @@ def fetch(source):
         if not data or not data.startswith(b"%PDF"):
             continue
         for n, png in enumerate(render(data, source.get("max_pages", MAX_PAGES)), 1):
-            docs.append({"kind": "image", "data": png, "label": f"{url}#page={n}"})
+            docs.append({"kind": "image", "mime": "image/jpeg", "data": png, "label": f"{url}#page={n}"})
     return docs

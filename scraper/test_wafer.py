@@ -145,6 +145,9 @@ class Wafer(unittest.TestCase):
         html = '<a href="/f/week1.pdf?x=1&amp;y=2">a</a><a href="https://c.test/vat.PDF">b</a><a href="/f/week1.pdf?x=1&amp;y=2">dup</a>'
         self.assertEqual(pdf_flyer.pdf_links(html, "https://s.test/flyers"), ["https://s.test/f/week1.pdf?x=1&y=2", "https://c.test/vat.PDF"])
         self.assertEqual(pdf_flyer.pdf_links(html, "https://s.test/", match="week"), ["https://s.test/f/week1.pdf?x=1&y=2"])
+        # the link may sit in a script or data attribute, not only an href (Danube, Othaim)
+        self.assertEqual(pdf_flyer.pdf_links('<div data-doc="https://c.test/b/9/x.pdf?1"></div><script>var u="//d.test/Supermarkets.pdf";</script>', "https://s.test/"),
+                         ["https://c.test/b/9/x.pdf?1", "https://d.test/Supermarkets.pdf"])
         d = [{"kind": "image", "data": b"abc", "label": "l"}]
         self.assertEqual(digest(d), digest([{"kind": "image", "data": b"abc", "label": "other"}]))
         self.assertNotEqual(digest(d), digest([{"kind": "image", "data": b"abd", "label": "l"}]))

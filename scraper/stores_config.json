@@ -15,18 +15,66 @@
    "ar": "أسواق العثيم",
    "en": "Othaim",
    "cities": "all",
-   "status": "needs-api",
-   "note": "https://www.othaimmarkets.com/offers loads its flyer with JavaScript (pdf_flyer once the file URL is found).",
-   "sources": []
+   "status": "active",
+   "note": "Weekly flyer PDF (Contentful CDN link is in the weekly-promotions page HTML) and the corner-promotions PDF from the offers page.",
+   "sources": [
+    {
+     "kind": "pdf_flyer",
+     "url": "https://www.othaimmarkets.com/offers/weekly-promotions",
+     "match": "Supermarkets\\.pdf",
+     "latest": 1
+    },
+    {
+     "kind": "pdf_flyer",
+     "url": "https://www.othaimmarkets.com/offers",
+     "match": "Corners\\.pdf",
+     "latest": 1
+    }
+   ]
   },
   {
    "id": "danube",
    "ar": "الدانوب",
    "en": "Danube",
    "cities": "all",
-   "status": "needs-api",
-   "note": "https://www.danube.sa/brochures/<id> (per region) is a JavaScript viewer; the brochure file URL is not in the page.",
-   "sources": []
+   "status": "active",
+   "note": "Weekly regional flyer PDFs (the page holds the PDF link in its HTML). Region to city mapping is an assumption: east=Dammam/Ahsa/Jubail/Hafr, west=Jeddah/Makkah/Taif/Madinah/Yanbu, central=Riyadh. South (164) and Tabuk (166) flyers are skipped: Danube has no listed branch there.",
+   "sources": [
+    {
+     "kind": "pdf_flyer",
+     "url": "https://www.danube.sa/brochures/162",
+     "match": "brochures/162/document",
+     "latest": 1,
+     "cities": [
+      "dammam",
+      "ahsa",
+      "jubail",
+      "hafr"
+     ]
+    },
+    {
+     "kind": "pdf_flyer",
+     "url": "https://www.danube.sa/brochures/163",
+     "match": "brochures/163/document",
+     "latest": 1,
+     "cities": [
+      "jeddah",
+      "makkah",
+      "taif",
+      "madinah",
+      "yanbu"
+     ]
+    },
+    {
+     "kind": "pdf_flyer",
+     "url": "https://www.danube.sa/brochures/165",
+     "match": "brochures/165/document",
+     "latest": 1,
+     "cities": [
+      "riyadh"
+     ]
+    }
+   ]
   },
   {
    "id": "tamimi",
@@ -61,7 +109,7 @@
    "en": "Lulu",
    "cities": "all",
    "status": "needs-api",
-   "note": "https://www.luluhypermarket.com/ar-sa/deals/ renders products with JavaScript.",
+   "note": "gcc.luluhypermarket.com/ar-sa/deals/ loads its products with JavaScript after the page opens (no product data in the HTML, no public JSON found); needs a data API that works without a session.",
    "sources": []
   },
   {

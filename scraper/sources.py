@@ -33,7 +33,7 @@ def _track(path=TRACK):
 def make_source(sector, store, src, track, today):
     """A fetch function for one source of one store."""
     key = src.get("url") or (src.get("urls") or src.get("pdf_urls") or [""])[0]
-    cities = None if store["cities"] == "all" else store["cities"]
+    cities = src.get("cities") or (None if store["cities"] == "all" else store["cities"])
     meta = {"store": store["id"], "store_ar": store["ar"], "sector": sector, "cities": cities, "url": key}
 
     def fetch():

@@ -53,7 +53,7 @@ def _client():
 
 def _ask(client, doc):
     from google.genai import types
-    part = types.Part.from_bytes(data=doc["data"], mime_type="image/png") if doc["kind"] == "image" else doc["data"]
+    part = types.Part.from_bytes(data=doc["data"], mime_type=doc.get("mime", "image/png")) if doc["kind"] == "image" else doc["data"]
     resp = client.models.generate_content(model=MODEL, contents=[PROMPT, part], config=types.GenerateContentConfig(
         response_mime_type="application/json", response_schema=_models(), temperature=0))
     return resp.parsed.offers if resp.parsed else []
