@@ -11,6 +11,8 @@ import pathlib
 import re
 import sys
 
+from shelf import atomic_write
+
 from brands import BY_ID, brand_of
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -84,7 +86,7 @@ def write(offers, stores, all_cities, failed, today):
                 and not (o["until"] and o["until"] < today)]
         rows = [{k: v for k, v in o.items() if k != "cities"} for o in mine] + old
         rows.sort(key=lambda o: (o["key"], o["price"]))
-        path.write_text(json.dumps({"updated": today, "offers": rows}, ensure_ascii=False, separators=(",", ":")), "utf-8")
+        atomic_write(path, json.dumps({"updated": today, "offers": rows}, ensure_ascii=False, separators=(",", ":")))
         for o in rows:
             if o.get("brand") in BY_ID:
                 k = (o.get("cat") or "other", o["brand"])
@@ -92,7 +94,7 @@ def write(offers, stores, all_cities, failed, today):
     cats = {}
     for (cat, bid), n in sorted(seen.items(), key=lambda kv: -kv[1]):
         cats.setdefault(cat, []).append({"id": bid, "ar": BY_ID[bid][0], "en": BY_ID[bid][1], "n": n})
-    (DOCS / "brands.json").write_text(json.dumps({"updated": today, "cats": cats}, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    atomic_write(DOCS / "brands.json", json.dumps({"updated": today, "cats": cats}, ensure_ascii=False, separators=(",", ":")))
 
 
 def main():
@@ -114,7 +116,7 @@ def main():
     write(offers, stores, all_cities, failed, today)
     try:
         import shelf
-        print(f"shelf: {shelf.run(DOCS / 'shelf.json', today)} product pages read")
+        print(f"shelf: {shelf.run(pathlib.Path(__file__).parent / 'cache' / 'shelf.json', today, site=DOCS, legacy=DOCS / 'shelf.json')} product pages read")
     except Exception as e:  # the catalogue is an extra: its failure must not undo the offers
         print(f"shelf: failed: {e}", file=sys.stderr)
 

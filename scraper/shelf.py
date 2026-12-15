@@ -2,8 +2,8 @@
 
 Flyers (sources.py) only hold what is on offer this week; this file covers the whole catalogue so any product a person
 searches for has a cheapest price. Each chain publishes a product sitemap and one plain page per product with its price
-in the page data (no login, no API key). Writes docs/shelf.json:
-  {"updated": date, "items": [{"b": barcode|"", "n": name, "br": brand, "c": category, "i": image, "p": {store: [price, was|0]}, "u": {store: url}}]}
+in the page data (no login, no API key). Writes scraper/cache/shelf.json (private state, kept between runs by the workflow cache) and docs/shelf-N.json:
+  {"updated": date, "items": [{"b": barcode|"", "n": name, "br": brand, "c": category, "p": {store: [price, was|0]}, "u": {store: url}}]}
 A product page that fails keeps its price from the last run, so one bad day does not empty the catalogue.
 shortcut: prices are the chains' online prices (one default branch), not each city's branch; upgrade when a chain exposes branch prices.
 """
@@ -24,20 +24,27 @@ ERRORS = {}  # why pages failed, for the run log: {"429": n, "timeout": n}
 _PACE, _ROBOTS, _LOCK = {}, {}, threading.Lock()  # per host: {"gap", "next"} seconds between requests; parsed robots.txt
 
 
+def atomic_write(path, text):
+    """A run killed halfway must not leave a half-written JSON behind: write a sibling file, then swap it in."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, "utf-8")
+    tmp.replace(path)
+
+
 def allowed(url):
     """robots.txt of the host says whether our bot may fetch this url. No robots.txt (or unreadable) means allowed."""
     host = urllib.parse.urlsplit(url)
     base = f"{host.scheme}://{host.netloc}"
-    with _LOCK:
-        if base not in _ROBOTS:
-            rp = urllib.robotparser.RobotFileParser()
-            try:
-                with urllib.request.urlopen(urllib.request.Request(base + "/robots.txt", headers={"User-Agent": UA}), timeout=15) as r:
-                    rp.parse(r.read().decode("utf-8", "ignore").splitlines())
-            except Exception:
-                rp = None
-            _ROBOTS[base] = rp
-        rp = _ROBOTS[base]
+    if base not in _ROBOTS:  # fetched outside the lock: two threads may both ask once, which is harmless
+        rp = urllib.robotparser.RobotFileParser()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(base + "/robots.txt", headers={"User-Agent": UA}), timeout=15) as r:
+                rp.parse(r.read().decode("utf-8", "ignore").splitlines())
+        except Exception:
+            rp = None
+        with _LOCK:
+            _ROBOTS.setdefault(base, rp)
+    rp = _ROBOTS[base]
     return rp is None or rp.can_fetch("WaferBot", url)
 
 
@@ -63,7 +70,7 @@ def _speed_up(host):
         p["gap"] = p["gap"] * 0.95 if p["gap"] > 0.02 else 0.0
 
 
-def _get(url, tries=3, wait=0.5):
+def _get(url, tries=3, wait=0.5, headers=None):
     if not allowed(url):
         ERRORS["robots"] = ERRORS.get("robots", 0) + 1
         return None
@@ -71,7 +78,7 @@ def _get(url, tries=3, wait=0.5):
     for i in range(tries):
         _wait(host)
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=30) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})}), timeout=30) as r:
                 body = r.read().decode("utf-8", "ignore")
             _speed_up(host)
             return body
@@ -116,9 +123,8 @@ def parse_panda(html, url):
         return None
     # null here means no discount: a lazy match past it would read the next product's old price.
     was = re.search(r'"barcode":"[^"]*".{0,3000}?"undiscounted_price":(?:"([\d.]+)"|null)', g, re.S)
-    img = d.get("image") or [""]
     return {"store": "panda", "b": barcode(d.get("gtin")), "n": d["name"], "br": (d.get("brand") or {}).get("name", ""),
-            "c": d.get("category", ""), "i": img[0] if isinstance(img, list) else img, "price": price,
+            "c": d.get("category", ""), "price": price,
             "was": _num(was.group(1)) if was and was.group(1) else None, "url": url}
 
 
@@ -142,7 +148,7 @@ def parse_tamimi(html, url):
     if not price or not (en or ar):
         return None
     name = " ".join(x for x in (ar, en, variant) if x)
-    return {"store": "tamimi", "b": barcode(code), "n": name, "br": brand, "c": "", "i": "", "price": price,
+    return {"store": "tamimi", "b": barcode(code), "n": name, "br": brand, "c": "", "price": price,
             "was": _num(old) if old != "null" else None, "url": url}
 
 
@@ -161,7 +167,7 @@ def parse_ninja(html, url):
         name = " ".join(_unescape(x.group(1)).strip() for x in (ar, en) if x and x.group(1).strip())
         code = re.search(r'/(\d{8,14})_\d+\.(?:png|jpe?g)', o)
         if price and name:
-            out.append({"store": "ninja", "b": barcode(code.group(1)) if code else "", "n": name, "br": "", "c": "", "i": "",
+            out.append({"store": "ninja", "b": barcode(code.group(1)) if code else "", "n": name, "br": "", "c": "",
                         "price": price, "was": was if was and was > price else None, "url": PREFIX["ninja"] + links[pid.group(1)]})
     return out
 
@@ -174,14 +180,18 @@ def parse_hungerstation(html, url):
     price = _num((d.get("offers") or {}).get("price"))
     if not price or not d.get("name"):
         return None
-    return {"store": "hungerstation", "b": "", "n": d["name"], "br": (d.get("brand") or {}).get("name", ""), "c": "", "i": "",
+    return {"store": "hungerstation", "b": "", "n": d["name"], "br": (d.get("brand") or {}).get("name", ""), "c": "",
             "price": price, "was": None, "url": urllib.parse.unquote(url)}
 
 
 def ninja_urls():
     import gzip
+    sitemap = "https://web-assets.ananinja.com/sitemaps/sa/ar/sitemap.xml.gz"
+    if not allowed(sitemap):
+        return []
     try:
-        with urllib.request.urlopen(urllib.request.Request("https://web-assets.ananinja.com/sitemaps/sa/ar/sitemap.xml.gz", headers={"User-Agent": UA}), timeout=60) as r:
+        _wait(urllib.parse.urlsplit(sitemap).netloc)
+        with urllib.request.urlopen(urllib.request.Request(sitemap, headers={"User-Agent": UA}), timeout=60) as r:
             xml = gzip.decompress(r.read()).decode("utf-8", "ignore")
     except Exception:
         return []
@@ -196,7 +206,7 @@ def parse_noon(html, url):
     price = _num((d.get("offers") or {}).get("price"))
     if not price or not d.get("name"):
         return None
-    return {"store": "noon", "b": "", "n": d["name"], "br": (d.get("brand") or {}).get("name", ""), "c": "", "i": "",
+    return {"store": "noon", "b": "", "n": d["name"], "br": (d.get("brand") or {}).get("name", ""), "c": "",
             "price": price, "was": None, "url": url}
 
 
@@ -287,18 +297,18 @@ def merge(rows, old=(), today=None):
     Each price is [price, was|0, day read] (day = days since 2020-01-01)."""
     seen, now = {r["url"] for r in rows}, _day(today)
     rows = [dict(r, day=now) for r in rows] + [
-        dict(store=s, b=it["b"], n=it["n"], e=it.get("e", ""), br=it["br"], c=it["c"], i=it["i"], price=pr[0], was=pr[1] or None, url=it["u"][s],
+        dict(store=s, b=it["b"], n=it["n"], e=it.get("e", ""), br=it["br"], c=it["c"], price=pr[0], was=pr[1] or None, url=it["u"][s],
              day=pr[2] if len(pr) > 2 else now)
         for it in old for s, pr in it["p"].items() if it["u"].get(s) and it["u"][s] not in seen]
     rows = [r for r in rows if not now or now - r["day"] <= KEEP_DAYS]
     items = {}
     for r in rows:
         key = r["b"] or r["url"]
-        it = items.setdefault(key, {"b": r["b"], "n": r["n"], "e": "", "br": r["br"], "c": r["c"], "i": r["i"], "p": {}, "u": {}})
+        it = items.setdefault(key, {"b": r["b"], "n": r["n"], "e": "", "br": r["br"], "c": r["c"], "p": {}, "u": {}})
         it["e"] = max(it["e"], r.get("e") or _latin(r["n"]), key=len)
         it["p"][r["store"]] = [r["price"], r["was"] or 0, r["day"]]
         it["u"][r["store"]] = r["url"]
-        for f in ("br", "c", "i"):  # fill what the first chain did not have
+        for f in ("br", "c"):  # fill what the first chain did not have
             it[f] = it[f] or r[f]
         if r["store"] == "panda" or not it["n"]:  # Panda's names are the cleanest Arabic
             it["n"] = r["n"]
@@ -404,7 +414,7 @@ def same_name(items):
         t["e"] = max(t.get("e", ""), it.get("e", ""), key=len)
         t["p"].update(it["p"])
         t["u"].update(it["u"])
-        for f in ("b", "br", "c", "i"):
+        for f in ("b", "br", "c"):
             t[f] = t[f] or it[f]
         if "panda" in it["p"]:
             t["n"] = it["n"]
@@ -414,37 +424,34 @@ def same_name(items):
 PREFIX = {"panda": "https://panda.sa/ar/p/", "tamimi": "https://www.tamimimarkets.com/products/",
           "ninja": "https://ananinja.com/sa/ar/product/", "hungerstation": "https://hungerstation.com/sa-ar/hmarket/product/",
           "noon": "https://minutes.noon.com/saudi-ar/now-product/"}
-IMG = "https://images.todoorstep.com/product/"
 
 
 def pack(items):
-    """Smaller items for the file: page links as their last part, the image as its product number."""
-    out = []
-    for it in items:
-        i = it["i"][len(IMG):].split("/")[0] if it["i"].startswith(IMG) else ""
-        out.append({**it, "i": i, "u": {s: u[len(PREFIX[s]):] for s, u in it["u"].items()}})
-    return out
+    """Smaller items for the file: page links as their last part."""
+    return [{**it, "u": {s: u[len(PREFIX[s]):] for s, u in it["u"].items()}} for it in items]
 
 
 def unpack(items):
-    return [{**it, "i": IMG + it["i"] + "/Ar.jpg" if it["i"] else "", "u": {s: PREFIX[s] + u for s, u in it["u"].items()}} for it in items]
+    return [{**it, "u": {s: PREFIX[s] + u for s, u in it["u"].items()}} for it in items]
 
 
-def run(path, today, collect_fn=collect):
+def run(path, today, collect_fn=collect, site=None, legacy=None):
     """Fetches every product page and writes path. When far fewer pages than last time were read (a chain blocked us),
-    the old prices are kept for the missing ones; with nothing read the file is left alone. Returns the number of pages read."""
-    old = []
-    if path.exists():
+    the old prices are kept for the missing ones; with nothing read the file is left alone. Returns the number of pages read.
+    path is the private state (not published); the site's part files go to site; legacy is the old published copy, read once if path is missing."""
+    old, src = [], path if path.exists() else legacy
+    if src and src.exists():
         try:
-            old = unpack(json.loads(path.read_text("utf-8"))["items"])
+            old = unpack(json.loads(src.read_text("utf-8"))["items"])
         except (ValueError, KeyError):
             old = []
     got = collect_fn()
     if not got:
         return 0
     items = pack(merge(list(got.values()), old, today))
-    path.write_text(json.dumps({"updated": today, "items": items}, ensure_ascii=False, separators=(",", ":")), "utf-8")
-    write_parts(path.parent, today, items)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, json.dumps({"updated": today, "items": items}, ensure_ascii=False, separators=(",", ":")))
+    write_parts(site or path.parent, today, items)
     return len(got)
 
 
@@ -456,7 +463,7 @@ def write_parts(folder, today, items):
     slim = []
     for it in items:
         x = {"n": it["n"], "p": {st: v[:2] if v[1] else v[0] for st, v in it["p"].items()}, "u": it["u"], "c": it["c"]}
-        if it.get("e"):  # no "i": product photos were hotlinked from another site, so the site shows none
+        if it.get("e"):
             x["e"] = it["e"]
         if it["br"] and it["br"] not in it["n"]:
             x["br"] = it["br"]
@@ -465,5 +472,5 @@ def write_parts(folder, today, items):
         old.unlink()
     parts = [slim[i:i + PART] for i in range(0, len(slim), PART)]
     for i, part in enumerate(parts):
-        (folder / f"shelf-{i}.json").write_text(json.dumps(part, ensure_ascii=False, separators=(",", ":")), "utf-8")
-    (folder / "shelf-meta.json").write_text(json.dumps({"updated": today, "parts": len(parts)}), "utf-8")
+        atomic_write(folder / f"shelf-{i}.json", json.dumps(part, ensure_ascii=False, separators=(",", ":")))
+    atomic_write(folder / "shelf-meta.json", json.dumps({"updated": today, "parts": len(parts)}))
