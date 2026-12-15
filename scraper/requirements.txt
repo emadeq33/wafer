@@ -1,0 +1,4 @@
+# Official PyPI packages. Only the flyer reader needs them; the shelf scraper uses the standard library.
+pymupdf==2.2
+google-genai==3.9.0
+pydantic==2.14.4

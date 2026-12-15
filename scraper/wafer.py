@@ -36,6 +36,12 @@ def loose(s):
     return s.strip()
 
 
+def norm(s):
+    """Product text folded for matching the same product across stores: loose spelling, no leading "ال", "256 gb" = "256gb"."""
+    s = re.sub(r"(\d)\s+(gb|tb|mb)\b", r"\1\2", loose(s))
+    return " ".join(w[2:] if w.startswith("ال") and len(w) > 4 else w for w in s.split())
+
+
 def size_of(name):
     """(amount, unit) from a product name, e.g. "حليب ندى ٢ لتر" -> (2.0, "l"); (None, None) if none."""
     m = _SIZE.search(loose(name))
@@ -92,11 +98,14 @@ def clean(raw, stores, src=""):
     except (KeyError, TypeError, ValueError):
         return None
     name = " ".join(str(raw.get("name", "")).split())
-    # A chain not in stores.json is kept only when the source says which cities it is in (D4D lists per city).
+    # A chain not in stores.json is kept only when the source says which cities it is in.
     if not name or not (raw.get("store") in stores or raw.get("cities")) or not 0 < price < 100000:
         return None
     amount, unit = size_of(name)
-    return {"name": name, "key": loose(name), "store": raw["store"], "price": round(price, 2),
+    sector = raw.get("sector") or (stores.get(raw["store"]) or {}).get("sector") or "supermarket"
+    return {"name": name, "key": norm(name), "store": raw["store"], "price": round(price, 2), "sector": sector,
+            "unit_price": {"v": round(price / amount, 2), "u": unit} if amount and sector != "electronics" else None,
+            "promo": raw.get("promo", ""), "ai": bool(raw.get("ai")),
             "was": round(was, 2) if was and was > price else None, "size": amount, "unit": unit,
             "until": raw.get("until"), "url": raw.get("url", ""), "src": src, "cities": raw.get("cities"),
             "sn": raw.get("sn", ""), "cat": raw.get("cat", ""), "brand": brand_of(name, loose),
@@ -136,13 +145,15 @@ def write(offers, stores, all_cities, failed, today):
     atomic_write(DOCS / "brands.json", json.dumps({"updated": today, "cats": cats}, ensure_ascii=False, separators=(",", ":")))
 
 
-def main():
+def main(what="all"):
     import sources
     stores = {s["id"]: s for s in json.loads((DOCS / "stores.json").read_text("utf-8"))}
     all_cities = [c["id"] for c in json.loads((DOCS / "cities.json").read_text("utf-8"))]
     today = datetime.date.today().isoformat()
     offers, failed = [], set()
-    for src, fetch in sources.ALL.items():
+    if what == "shelf":
+        return run_shelf(today)
+    for src, fetch in sources.build(today).items():
         try:
             got = [o for o in (clean(r, stores, src) for r in fetch()) if o]
             if not got:  # a changed page parses to nothing; treat it as broken, not as "no offers"
@@ -153,6 +164,12 @@ def main():
             failed.add(src)
             print(f"{src}: failed: {e}", file=sys.stderr)
     write(offers, stores, all_cities, failed, today)
+    sources.save_track()
+    if what == "all":
+        run_shelf(today)
+
+
+def run_shelf(today):
     try:
         import shelf
         print(f"shelf: {shelf.run(pathlib.Path(__file__).parent / 'cache' / 'shelf.json', today, site=DOCS, legacy=DOCS / 'shelf.json')} product pages read")
@@ -161,4 +178,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else "all")  # "offers" (direct store pages), "shelf" (price catalogue) or both

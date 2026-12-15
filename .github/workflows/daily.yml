@@ -1,4 +1,4 @@
-name: daily offers
+name: shelf prices
 on:
   schedule:
     - cron: "0 */6 * * *"   # every 6 hours: the stores cannot be read from the visitor browser, and each run adds a copy of the price files to the repository
@@ -23,16 +23,14 @@ jobs:
           path: scraper/cache
           key: shelf-${{ github.run_id }}
           restore-keys: shelf-
-      - run: cd scraper && python -m unittest -q && python wafer.py
-        env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}  # optional: without it names come from the plain parser
+      - run: cd scraper && python -m unittest -q && python wafer.py shelf
       - name: commit offers
         run: |
           git config user.name "wafer-bot"
           git config user.email "wafer-bot@users.noreply.github.com"
           [ -f scraper/cache/shelf.json ] && git rm -q --ignore-unmatch docs/shelf.json   # old published copy: dropped once the cache holds the state
-          git add -A docs/offers docs/brands.json 'docs/shelf-*.json' docs/shelf-meta.json scraper/d4d_titles.json
-          git diff --cached --quiet || git commit -m "offers $(date -u +%F)"
+          git add -A 'docs/shelf-*.json' docs/shelf-meta.json
+          git diff --cached --quiet || git commit -m "shelf prices $(date -u +%F)"
           # Code may have been pushed during the long run: put the data commit on top of it.
           git pull --rebase
           git push

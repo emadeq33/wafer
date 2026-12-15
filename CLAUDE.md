@@ -10,9 +10,10 @@ When writing, reviewing, or refactoring code in this repository, enforce the fol
    - **Self-Hosted Delivery:** keep the free `.woff2` files locally in the project (`docs/fonts/`, local CSS `@font-face`), never external CDN links, for speed and user privacy.
 
 2. **AI Provider & Cost Optimization:**
-   - Use the **DeepSeek API** (`deepseek-chat` / `deepseek-reasoner`) instead of OpenAI / ChatGPT for any AI task: document/receipt parsing (Sanad / flyer extraction) and text normalization. (Owner approved: `scraper/sources.py` `_ai_names` cleans D4D flyer titles with `deepseek-chat`; it may only copy words from the title, prices never pass through it, key = GitHub secret `DEEPSEEK_API_KEY`. Shelf scrapers stay deterministic.)
-   - **Strict Grounding:** extracted product names, prices and receipt/offer details must strictly match source data; never hallucinate or interpolate missing values.
-   - Prefer deterministic parsers for repetitive HTML/JSON extraction.
+   - Flyer and offers-page extraction uses **Gemini 2.5 Flash** (`scraper/ai_extractor.py`, `google-genai`, secret `GEMINI_API_KEY`): the owner chose it because flyers are images and DeepSeek is text-only. Any other text-only AI task uses the **DeepSeek API** (`deepseek-chat` / `deepseek-reasoner`), not OpenAI / ChatGPT.
+   - **Strict Grounding:** extracted product names, prices and offer details must strictly match source data; never hallucinate or interpolate missing values. Every extracted number is checked in code; for page text each word of a name must be in the text.
+   - Prefer deterministic parsers (JSON-LD, plain HTML) for repetitive extraction; the model reads only what has no data a parser can read.
+   - Free tier: `time.sleep(4)` between requests and at most `GEMINI_MAX_CALLS` (150) requests per run.
 
 3. **Privacy, Scalability & API Protection:**
    - **No Unconsented Session Recording:** no session replay/recording scripts unless gated behind user consent.

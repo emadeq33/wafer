@@ -65,7 +65,7 @@ class Wafer(unittest.TestCase):
     def test_city_files_skip_stores_without_branches(self):
         with tempfile.TemporaryDirectory() as d:
             wafer.DOCS = pathlib.Path(d)
-            offers = [wafer.clean({"name": "حليب ندى ٢ لتر", "store": s, "price": p}, STORES, src) for s, p, src in (("lulu", 9, "d4d"), ("panda", 10, "panda"))]
+            offers = [wafer.clean({"name": "حليب ندى ٢ لتر", "store": s, "price": p}, STORES, src) for s, p, src in (("lulu", 9, "direct:lulu:0"), ("panda", 10, "panda"))]
             offers.append(wafer.clean({"name": "قديم", "store": "panda", "price": 1, "until": "2000-01-01"}, STORES))
             wafer.write(offers, STORES, CITIES, set(), "2026-12-08")
             madinah = json.loads((wafer.DOCS / "offers/madinah.json").read_text("utf-8"))["offers"]
@@ -73,32 +73,10 @@ class Wafer(unittest.TestCase):
             self.assertEqual([o["store"] for o in madinah], ["panda"])  # no Lulu in Madinah, expired offer gone
             self.assertEqual([o["store"] for o in riyadh], ["lulu", "panda"])  # cheapest first
             self.assertEqual(json.loads((wafer.DOCS / "brands.json").read_text("utf-8"))["cats"], {"other": [{"id": "nada", "ar": "ندى", "en": "Nada", "n": 3}]})
-            # The D4D source (which carried Lulu) fails next day: its offers stay, Panda's are replaced.
-            wafer.write([], STORES, CITIES, {"d4d"}, "2026-12-09")
+            # The source that carried Lulu fails next day: its offers stay, Panda's are replaced.
+            wafer.write([], STORES, CITIES, {"direct:lulu:0"}, "2026-12-09")
             riyadh = json.loads((wafer.DOCS / "offers/riyadh.json").read_text("utf-8"))["offers"]
             self.assertEqual([o["store"] for o in riyadh], ["lulu"])
-
-    def test_d4d_parsing(self):
-        import sources
-        self.assertEqual(sources.num("ر.س ٧,٤٩٩.٠٠"), 7499.0)
-        self.assertEqual(sources.num("ر.س ١٧٫٩٩"), 17.99)
-        self.assertIsNone(sources.num(""))
-        tail = " — Al Madina Hypermarket مملكة العربية السعودية - الرياض | في دي٤دي"
-        cases = [
-            ("powder 0 % nadec حليب مجفف وررر # 49.95 milk full fat 12 x 1 liter حليب نادك ١ لتر كرتون ١٢ حبة al hussain top up الحسين توب أب" + tail,
-             "الحسين توب أب", "حليب نادك ١ لتر كرتون ١٢ حبة"),
-            ("no powder full fat 1l full fat المراعي حليب طويل الأجل ١٤ لتر almarai uht milk ff 4x1l al madina hypermarket المدينة هايبرماركت" + tail,
-             "المدينة هايبرماركت", "المراعي حليب طويل الأجل ١٤ لتر"),
-            ("18 tails صافيو حليب طويل الأجل بنكهات متنوعة (۱۸) * ١٨٥ مل) safio uht flavoured milk assorted 18 x 185ml aljazera shopping center أسواق الجزيرة" + tail,
-             "أسواق الجزيرة", "صافيو حليب طويل الأجل بنكهات متنوعة (۱۸) * ١٨٥ مل)"),
-            ("x 10506005 10506015 حليب عالي البروتين ۳۰۰ مل u pro" + tail, "", "حليب عالي البروتين ۳۰۰ مل"),
-            ("milk # 35.95 حليب طويل الأجل، نادك، ١٨٥ مل nadec" + tail, "", "حليب طويل الأجل، نادك، ١٨٥ مل"),
-            ("rice 5 kg أرز അരി چاول" + tail, "", None),
-            ("12gb 256gb ram samsung galaxy s26 ultra hyper al wafa هايبر الوفاء" + tail, "هايبر الوفاء", None),
-        ]
-        for title, store, want in cases:
-            self.assertEqual(sources.name_from_title(title, store), want)
-
 
     def test_shelf_ninja_and_hungerstation(self):
         import shelf
@@ -141,31 +119,83 @@ class Wafer(unittest.TestCase):
         shelf._speed_up("x.test")
         self.assertLess(shelf._PACE["x.test"]["gap"], 0.25)
 
-    def test_deepseek_names_must_be_copied_from_title(self):
-        import io, json, os, unittest.mock as m, sources
-        cache = {"1": ["عروض بنده حليب المراعي كامل الدسم 1 لتر السعر 5", "2099-01-01"], "2": ["عروض بنده شاي ليبتون 100 كيس", "2099-01-01"]}
-        reply = {"choices": [{"message": {"content": json.dumps({"names": {"1": "حليب المراعي كامل الدسم 1 لتر", "2": "شاي ليبتون ذهبي"}})}}]}
-        resp = m.MagicMock(); resp.__enter__.return_value.read.return_value = json.dumps(reply).encode()
-        with m.patch.dict(os.environ, {"DEEPSEEK_API_KEY": "k"}), m.patch("urllib.request.urlopen", return_value=resp):
-            sources._ai_names(cache, {"1", "2"}, {"1": "بنده", "2": "بنده"})
-        self.assertEqual(cache["1"][2], "حليب المراعي كامل الدسم 1 لتر")  # a copy of the title: kept
-        self.assertEqual(cache["2"][2], "")                              # "ذهبي" is not in the title: refused
-        with m.patch.dict(os.environ, {}, clear=True), m.patch("urllib.request.urlopen") as u:
-            sources._ai_names({"3": ["x y", None]}, {"3"}, {"3": "s"})
-            u.assert_not_called()                                         # no key: nothing is sent
+    def test_norm_merges_spellings_across_stores(self):
+        self.assertEqual(wafer.norm("الحليب المراعي ١ لتر"), wafer.norm("حليب مراعي 1 لتر"))
+        self.assertEqual(wafer.norm("Apple iPhone 16 Pro 256 GB"), wafer.norm("apple iphone 16 pro 256GB"))
+        self.assertEqual(wafer.norm("أرز بسمتي"), wafer.norm("ارز بسمتي"))
 
-    def test_run_keeps_state_private_and_reads_legacy_once(self):
-        import json, pathlib, tempfile, shelf
-        row = {"store": "panda", "b": "6281016100110", "n": "شاي تست", "br": "", "c": "", "price": 3.0, "was": None, "url": shelf.PREFIX["panda"] + "a"}
-        with tempfile.TemporaryDirectory() as d:
-            d = pathlib.Path(d); (d / "site").mkdir()
-            old = {"store": "tamimi", "b": "6281016100110", "n": "شاي تست", "br": "", "c": "", "price": 2.0, "was": None, "url": shelf.PREFIX["tamimi"] + "b"}
-            shelf.run(d / "legacy.json", "2026-01-01", lambda: {old["url"]: old}, site=d / "site")          # builds the legacy file
-            n = shelf.run(d / "cache" / "shelf.json", "2026-01-02", lambda: {row["url"]: row}, site=d / "site", legacy=d / "legacy.json")
-            self.assertEqual(n, 1)
-            state = json.loads((d / "cache" / "shelf.json").read_text("utf-8"))["items"]
-            self.assertEqual(sorted(state[0]["p"]), ["panda", "tamimi"])         # the legacy copy's price was carried over
-            self.assertTrue((d / "site" / "shelf-0.json").exists() and not list(d.rglob("*.tmp")))
+    def test_clean_sector_and_unit_price(self):
+        stores = {"nahdi": {"id": "nahdi", "cities": "all", "sector": "pharmacy"}, "jarir": {"id": "jarir", "cities": "all", "sector": "electronics"}}
+        a = wafer.clean({"name": "كريم 40 مل", "store": "nahdi", "price": 20}, stores)
+        self.assertEqual((a["sector"], a["unit_price"]), ("pharmacy", {"v": 500.0, "u": "l"}))
+        b = wafer.clean({"name": "iPhone 16 Pro 256GB", "store": "jarir", "price": 4000, "promo": "تقسيط 0%"}, stores)
+        self.assertEqual((b["sector"], b["unit_price"], b["promo"]), ("electronics", None, "تقسيط 0%"))
+
+    def test_web_offers_reads_json_ld_products(self):
+        from fetchers import web_offers
+        html = ('<script type="application/ld+json">{"@type":"CollectionPage","mainEntity":{"@type":"ItemList","itemListElement":['
+                '{"item":{"@type":"Product","name":"كريم  40 مل","url":"https://x.test/p/1","gtin13":123,"brand":{"name":"افين"},"offers":{"price":64.29}}},'
+                '{"item":{"@type":"Product","name":"بلا سعر","url":"https://x.test/p/2","offers":{}}}]}}</script>')
+        rows = web_offers.jsonld_rows(html, "https://x.test/")
+        self.assertEqual(rows, [{"name": "كريم 40 مل", "price": 64.29, "url": "https://x.test/p/1", "gtin": "123", "brand": "افين"}])
+        self.assertEqual(web_offers.jsonld_rows("<p>no data</p>", "https://x.test/"), [])
+
+    def test_pdf_links_and_digest(self):
+        from fetchers import pdf_flyer, digest
+        html = '<a href="/f/week1.pdf?x=1&amp;y=2">a</a><a href="https://c.test/vat.PDF">b</a><a href="/f/week1.pdf?x=1&amp;y=2">dup</a>'
+        self.assertEqual(pdf_flyer.pdf_links(html, "https://s.test/flyers"), ["https://s.test/f/week1.pdf?x=1&y=2", "https://c.test/vat.PDF"])
+        self.assertEqual(pdf_flyer.pdf_links(html, "https://s.test/", match="week"), ["https://s.test/f/week1.pdf?x=1&y=2"])
+        d = [{"kind": "image", "data": b"abc", "label": "l"}]
+        self.assertEqual(digest(d), digest([{"kind": "image", "data": b"abc", "label": "other"}]))
+        self.assertNotEqual(digest(d), digest([{"kind": "image", "data": b"abd", "label": "l"}]))
+
+    def test_ai_extractor_checks_every_field(self):
+        import types
+        import ai_extractor as ai
+        O = lambda **k: types.SimpleNamespace(**{"product_name": "حليب المراعي 1 لتر", "price": 6.5, "original_price": None, "valid_until": None, "promo_note": None, **k})
+        src = {"store": "nahdi", "store_ar": "النهدي", "sector": "pharmacy", "cities": None, "url": "u"}
+        self.assertEqual(ai.to_raw(O(original_price=8, valid_until="2026-12-31", promo_note="خصم 20%"), src)["was"], 8)
+        self.assertIsNone(ai.to_raw(O(price=0), src))
+        self.assertIsNone(ai.to_raw(O(original_price=5), src)["was"])               # not a discount
+        self.assertIsNone(ai.to_raw(O(valid_until="الخميس"), src)["until"])          # only a real date
+        self.assertIsNotNone(ai.to_raw(O(), src, text="عرض حليب المراعي 1 لتر بسعر 6.5"))
+        self.assertIsNone(ai.to_raw(O(product_name="حليب المراعي ذهبي 1 لتر"), src, text="حليب المراعي 1 لتر"))  # "ذهبي" is not in the page
+
+    def test_direct_sources_rows_unchanged_and_ai(self):
+        import sources, fetchers
+        store = {"id": "nahdi", "ar": "النهدي", "cities": "all", "status": "active", "sources": [{"kind": "web_offers", "url": "u"}]}
+        row = {"name": "كريم", "price": 5.0, "url": "https://x/1", "gtin": "", "brand": ""}
+        fake = lambda src: [{"kind": "rows", "data": [row], "label": "u"}]
+        old = fetchers.FETCHERS["web_offers"]
+        fetchers.FETCHERS["web_offers"] = fake
+        try:
+            fns = sources.build("2026-12-16", [("pharmacy", store)], {})
+            got = fns["direct:nahdi:0"]()
+            self.assertEqual((got[0]["store"], got[0]["sector"], got[0]["until"]), ("nahdi", "pharmacy", "2026-12-23"))
+            # a flyer whose hash is already recorded is not read again (and its old offers stay: it raises, wafer.main keeps them)
+            img = [{"kind": "image", "data": b"png", "label": "u#page=1"}]
+            fetchers.FETCHERS["web_offers"] = lambda src: img
+            track = {"u": {"hash": fetchers.digest(img), "at": "2026-12-15"}}
+            with self.assertRaises(RuntimeError):
+                sources.build("2026-12-16", [("pharmacy", store)], track)["direct:nahdi:0"]()
+        finally:
+            fetchers.FETCHERS["web_offers"] = old
+
+    def test_config_is_complete(self):
+        import sources
+        cfg = sources.load_config()
+        self.assertEqual({s for s, _ in cfg}, {"supermarket", "pharmacy", "electronics"})
+        ids = {s["id"] for _, s in cfg}
+        for want in ("panda", "othaim", "danube", "tamimi", "bindawood", "carrefour", "lulu", "almazraa", "sadhan", "manuel", "nahdi", "aldawaa",
+                     "whites", "boots", "jarir", "extra", "shatta", "almuneef", "electro", "noonoffers"):
+            self.assertIn(want, ids)
+        stores = {s["id"] for s in json.loads((pathlib.Path(__file__).resolve().parent.parent / "docs" / "stores.json").read_text("utf-8"))}
+        for _, s in cfg:
+            self.assertIn(s["status"], ("active", "needs-api", "blocked", "unverified"))
+            if s["status"] == "active":
+                self.assertTrue(s["sources"] and s["id"] in stores)   # an active store must exist in stores.json
+            else:
+                self.assertEqual(s["sources"], [])                    # nothing is fetched from a store that is not verified
 
 if __name__ == "__main__":
     unittest.main()

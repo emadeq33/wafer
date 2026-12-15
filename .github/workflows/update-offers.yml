@@ -1,0 +1,31 @@
+name: update offers
+on:
+  schedule:
+    - cron: "0 6 * * *"   # every day 06:00 UTC = 09:00 Saudi time
+  workflow_dispatch:
+concurrency:   # offers and shelf prices both push to main: one at a time
+  group: prices
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  offers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned by commit
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r scraper/requirements.txt
+      - run: cd scraper && python -m unittest -q && python wafer.py offers
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}  # without it only stores that need no AI (page JSON-LD) are read
+      - name: commit offers
+        run: |
+          git config user.name "wafer-bot"
+          git config user.email "wafer-bot@users.noreply.github.com"
+          git add -A docs/offers docs/brands.json scraper/last_processed.json
+          git diff --cached --quiet || git commit -m "offers $(date -u +%F)"
+          git pull --rebase
+          git push

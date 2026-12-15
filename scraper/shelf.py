@@ -70,7 +70,8 @@ def _speed_up(host):
         p["gap"] = p["gap"] * 0.95 if p["gap"] > 0.02 else 0.0
 
 
-def _get(url, tries=3, wait=0.5, headers=None):
+def _get(url, tries=3, wait=0.5, headers=None, raw=False, limit=None):
+    """Page text (or bytes with raw=True, at most limit bytes: None when bigger). None when it cannot be read."""
     if not allowed(url):
         ERRORS["robots"] = ERRORS.get("robots", 0) + 1
         return None
@@ -79,9 +80,11 @@ def _get(url, tries=3, wait=0.5, headers=None):
         _wait(host)
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})}), timeout=30) as r:
-                body = r.read().decode("utf-8", "ignore")
+                body = r.read(limit + 1 if limit else -1)
+            if limit and len(body) > limit:
+                return None
             _speed_up(host)
-            return body
+            return body if raw else body.decode("utf-8", "ignore")
         except Exception as e:
             code = getattr(e, "code", "")
             why = str(code or type(e).__name__)

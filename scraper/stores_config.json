@@ -1,0 +1,199 @@
+{
+ "_about": "Official offers sources per store, by sector. status: active = fetched every day; needs-api = the offers page is built by JavaScript and its data API is not found yet; blocked = the site refuses bots (403), not bypassed; unverified = no official offers URL confirmed yet. Only active stores are read.",
+ "supermarket": [
+  {
+   "id": "panda",
+   "ar": "بنده وهايبر بنده",
+   "en": "Panda",
+   "cities": "all",
+   "status": "needs-api",
+   "note": "Offers page is JavaScript; everyday shelf prices come from shelf.py.",
+   "sources": []
+  },
+  {
+   "id": "othaim",
+   "ar": "أسواق العثيم",
+   "en": "Othaim",
+   "cities": "all",
+   "status": "needs-api",
+   "note": "https://www.othaimmarkets.com/offers loads its flyer with JavaScript (pdf_flyer once the file URL is found).",
+   "sources": []
+  },
+  {
+   "id": "danube",
+   "ar": "الدانوب",
+   "en": "Danube",
+   "cities": "all",
+   "status": "needs-api",
+   "note": "https://www.danube.sa/brochures/<id> (per region) is a JavaScript viewer; the brochure file URL is not in the page.",
+   "sources": []
+  },
+  {
+   "id": "tamimi",
+   "ar": "أسواق التميمي",
+   "en": "Tamimi",
+   "cities": "all",
+   "status": "blocked",
+   "note": "Product pages answer 403 to bots; /deals is JavaScript.",
+   "sources": []
+  },
+  {
+   "id": "bindawood",
+   "ar": "بن داود",
+   "en": "BinDawood",
+   "cities": "all",
+   "status": "unverified",
+   "note": "bindawood.com did not answer; official offers URL not confirmed.",
+   "sources": []
+  },
+  {
+   "id": "carrefour",
+   "ar": "كارفور السعودية",
+   "en": "Carrefour",
+   "cities": "all",
+   "status": "blocked",
+   "note": "carrefourksa.com answers 403 to bots; not bypassed.",
+   "sources": []
+  },
+  {
+   "id": "lulu",
+   "ar": "لولو هايبرماركت",
+   "en": "Lulu",
+   "cities": "all",
+   "status": "needs-api",
+   "note": "https://www.luluhypermarket.com/ar-sa/deals/ renders products with JavaScript.",
+   "sources": []
+  },
+  {
+   "id": "almazraa",
+   "ar": "أسواق المزرعة",
+   "en": "Al Mazraa",
+   "cities": "all",
+   "status": "unverified",
+   "note": "Official offers URL not confirmed.",
+   "sources": []
+  },
+  {
+   "id": "sadhan",
+   "ar": "السدحان",
+   "en": "Al Sadhan",
+   "cities": "all",
+   "status": "unverified",
+   "note": "Official offers URL not confirmed.",
+   "sources": []
+  },
+  {
+   "id": "manuel",
+   "ar": "مانويل",
+   "en": "Manuel",
+   "cities": "all",
+   "status": "needs-api",
+   "note": "manuelmarket.com returns an empty JavaScript shell.",
+   "sources": []
+  }
+ ],
+ "pharmacy": [
+  {
+   "id": "nahdi",
+   "ar": "صيدليات النهدي",
+   "en": "Nahdi",
+   "cities": "all",
+   "status": "active",
+   "note": "Offer category pages carry schema.org JSON-LD products with prices (first 20 per page).",
+   "sources": [
+    {
+     "kind": "web_offers",
+     "urls": [
+      "https://www.nahdionline.com/ar-sa/plp/baby-milk-and-diapers-offers",
+      "https://www.nahdionline.com/ar-sa/plp/beauty-deals",
+      "https://www.nahdionline.com/ar-sa/plp/personal-care-all-deals",
+      "https://www.nahdionline.com/ar-sa/plp/vitamins-offers"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aldawaa",
+   "ar": "صيدليات الدواء",
+   "en": "Al-Dawaa",
+   "cities": "all",
+   "status": "blocked",
+   "note": "al-dawaa.com answers 403 to bots; not bypassed.",
+   "sources": []
+  },
+  {
+   "id": "whites",
+   "ar": "صيدليات وايتس",
+   "en": "Whites",
+   "cities": "all",
+   "status": "unverified",
+   "note": "whites.net did not answer; official offers URL not confirmed.",
+   "sources": []
+  },
+  {
+   "id": "boots",
+   "ar": "صيدليات بوتس السعودية",
+   "en": "Boots",
+   "cities": "all",
+   "status": "unverified",
+   "note": "boots.com.sa did not answer; official offers URL not confirmed.",
+   "sources": []
+  }
+ ],
+ "electronics": [
+  {
+   "id": "jarir",
+   "ar": "مكتبة جرير",
+   "en": "Jarir",
+   "cities": "all",
+   "status": "unverified",
+   "note": "Official offers URL not confirmed (the guessed one returned 404).",
+   "sources": []
+  },
+  {
+   "id": "extra",
+   "ar": "إكسترا",
+   "en": "eXtra",
+   "cities": "all",
+   "status": "needs-api",
+   "note": "https://www.extra.com/hot-deals/cp/8016 renders products with JavaScript.",
+   "sources": []
+  },
+  {
+   "id": "shatta",
+   "ar": "الشتاء والصيف",
+   "en": "Winter & Summer",
+   "cities": "all",
+   "status": "unverified",
+   "note": "Site did not answer; official offers URL not confirmed.",
+   "sources": []
+  },
+  {
+   "id": "almuneef",
+   "ar": "المنيع",
+   "en": "Al-Muneef",
+   "cities": "all",
+   "status": "unverified",
+   "note": "Site did not answer; official offers URL not confirmed.",
+   "sources": []
+  },
+  {
+   "id": "electro",
+   "ar": "إلكترو",
+   "en": "Electro",
+   "cities": "all",
+   "status": "unverified",
+   "note": "Site did not answer; official offers URL not confirmed.",
+   "sources": []
+  },
+  {
+   "id": "noonoffers",
+   "ar": "نون السعودية (عروض اليوم)",
+   "en": "noon",
+   "cities": "all",
+   "status": "unverified",
+   "note": "noon.com timed out for the bot; official daily-deals URL not confirmed.",
+   "sources": []
+  }
+ ]
+}

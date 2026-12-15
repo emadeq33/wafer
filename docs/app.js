@@ -21,6 +21,8 @@ const CATS = [
   ['care', 'عناية شخصية', 'شامبو|صابون|معجون|فرشاه|مزيل|كريم|حفاضات|مناديل|بلسم'],
   ['clean', 'منظفات', 'منظف|كلور|مسحوق|غسيل|معطر|جلي']
 ];
+const SECTORS = [['all', 'كل القطاعات'], ['supermarket', 'سوبرماركت'], ['pharmacy', 'صيدليات'], ['electronics', 'إلكترونيات']];
+let sector = 'all';
 let cities = [], stores = {}, offers = [], cat = 'all', city = '', shelf = null, shelfLoading = null;
 // Favourite products: "o:<key>" for an offer, "<store>:<page>" for each chain page of a shelf product
 // (a product keeps its pages when tomorrow's run joins it with another chain).
@@ -70,6 +72,7 @@ function render() {
   const q = $('q').value.trim().toLowerCase(), ts = terms(q);
   const groups = new Map();
   for (const o of offers) {
+    if (sector !== 'all' && (o.sector || 'supermarket') !== sector) continue;
     if (cat !== 'all' && catOf(o) !== cat) continue;
     if (mineOnly && !mine.has('o:' + o.key)) continue;
     if (q && hitsIn(fold(o.name + ' ' + o.key), ts) < ts.length) continue;
@@ -82,13 +85,14 @@ function render() {
     return '<article class="card">' + '<h3>' + heart(['o:' + best.key], mine.has('o:' + best.key)) + esc(best.name) + '</h3>' +
       '<div class="best"><b>' + money(best.price) + '</b>' + (best.was ? '<span class="was">' + money(best.was) + '</span>' : '') +
       '<span class="tag">الأرخص: ' + esc(storeName(best)) + '</span></div>' +
-      '<div class="muted">' + (best.until ? left(best.until) + ' · ' : '') + '<a href="' + esc(safeUrl(best.url)) + '" target="_blank" rel="noopener">النشرة</a> · <span class="src">سعر مقروء آليًا من النشرة، تحقق منه</span></div>' +
+      '<div class="muted">' + (best.promo ? esc(best.promo) + ' · ' : '') + (best.until ? left(best.until) + ' · ' : '') + '<a href="' + esc(safeUrl(best.url)) + '" target="_blank" rel="noopener">' + (best.ai ? 'النشرة' : 'صفحة العرض') + '</a>' + (best.ai ? ' · <span class="src">سعر مقروء آليًا من النشرة، تحقق منه</span>' : '') + '</div>' +
       top3(g.map(o => [o, o.price, o.url])) + addBtn(['o:' + best.key], best.name) +
       '</article>';
   }).join('');
   let extra = { total: 0, html: '' };
   // A search, or a category button: both also list the everyday shelf prices.
-  const browse = q.length >= 2 || cat !== 'all' || mineOnly;
+  // Shelf prices are groceries: they belong to the supermarket sector only.
+  const browse = (q.length >= 2 || cat !== 'all' || mineOnly) && (sector === 'all' || sector === 'supermarket');
   if (browse) { if (shelf) extra = shelfHtml(q); else if (!shelfFailed) loadShelf(); }
   $('list').innerHTML += extra.html;
   // Stores whose prices cannot be read here: one tap to the same search there, so the person can still compare.
@@ -166,6 +170,10 @@ function shelfHtml(q) {
 }
 
 
+function drawSectors() {
+  $('sectors').innerHTML = SECTORS.map(s => '<button type="button" data-s="' + s[0] + '" class="' + (s[0] === sector ? 'on' : '') + '" aria-pressed="' + (s[0] === sector) + '">' + s[1] + '</button>').join('');
+}
+
 function drawCats() {
   $('cats').innerHTML = CATS.map(c => '<button type="button" data-c="' + c[0] + '" class="' + (c[0] === cat ? 'on' : '') + '" aria-pressed="' + (c[0] === cat) + '">' + c[1] + '</button>').join('');
 }
@@ -233,7 +241,7 @@ async function start() {
   [cities, stores] = await Promise.all([fetch('cities.json').then(r => r.json()), fetch('stores.json').then(r => r.json())]);
   stores = Object.fromEntries(stores.map(s => [s.id, s]));
   $('cities').innerHTML = cities.map(c => '<button type="button" data-city="' + c.id + '">' + esc(c.ar) + '</button>').join('');
-  drawCats();
+  drawSectors(); drawCats();
   const known = id => cities.some(c => c.id === id);
   // The link first, then this browser's choice, then the one saved in the account.
   const saved = (() => { try { return localStorage.getItem('wafer-city'); } catch (e) { return null; } })();
@@ -241,6 +249,7 @@ async function start() {
 }
 
 $('cities').onclick = e => { const b = e.target.closest('[data-city]'); if (b) { $('dlg').close(); loadCity(b.dataset.city); } };
+$('sectors').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { sector = b.dataset.s; drawSectors(); render(); } };
 $('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { cat = b.dataset.c; drawCats(); render(); } };
 $('pick').onclick = () => $('dlg').showModal();
 let typing; $('info').onclick = () => { if (shelfFailed) { loadShelf(); render(); } };
