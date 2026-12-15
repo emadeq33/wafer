@@ -2,6 +2,8 @@
 // وفر: the city is picked once and kept in this browser; only that city's file is loaded,
 // so stores without a branch there never show up.
 const $ = id => document.getElementById(id);
+// A saved basket line (from this device or the cloud record) must have the shape the page draws: text ids, a name, a count 1 or more.
+const goodItem = b => !!b && Array.isArray(b.ids) && b.ids.length > 0 && b.ids.every(x => typeof x === 'string') && typeof b.n === 'string' && +b.q >= 1;
 // localStorage can throw (private mode, full) or hold a broken value: neither may stop the page from loading.
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
 const put = (k, v) => { try { localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); } catch (e) { /* keep working without saving */ } };
@@ -232,8 +234,8 @@ window.onCloud = (name, data) => {
   if (name === null) return;
   (Array.isArray(data.mine) ? data.mine : []).forEach(x => mine.add(x)); // this device's likes join the saved ones
   // Same for the basket: saved items first, then this device's items not already in it.
-  const have = new Set((Array.isArray(data.basket) ? data.basket : []).filter(b => b && Array.isArray(b.ids)).map(b => b.ids.join('|')));
-  const cloudBasket = (Array.isArray(data.basket) ? data.basket : []).filter(b => b && Array.isArray(b.ids) && b.ids.length && b.q > 0);
+  const cloudBasket = (Array.isArray(data.basket) ? data.basket : []).filter(goodItem).map(b => ({ ...b, q: Math.min(99, Math.floor(+b.q)) }));
+  const have = new Set(cloudBasket.map(b => b.ids.join('|')));
   basket = cloudBasket.concat(basket.filter(b => !have.has(b.ids.join('|'))));
   saveMine(); saveBasket(); drawMine(); render();
   drawAcct();
@@ -276,7 +278,7 @@ $('acctForm').onsubmit = async e => {
 drawMine();
 // Basket: each item goes to the store where it is cheapest in this city; the list can be sent on WhatsApp grouped by store.
 // Saved on this device: [{ids, n, q, last: {store name: price}}]; "last" keeps a price when an offer has ended.
-let basket = load('wafer-basket', []).filter(b => b && Array.isArray(b.ids) && b.ids.length && b.q > 0), shelfIndex = null;
+let basket = load('wafer-basket', []).filter(goodItem), shelfIndex = null;
 const addBtn = (ids, n) => '<button type="button" class="add" data-ids="' + esc(ids.join('|')) + '" data-n="' + esc(n) + '">＋ السلة</button>';
 const saveBasket = () => {
   put('wafer-basket', basket);
