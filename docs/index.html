@@ -60,12 +60,21 @@ dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
 .danger{border-color:#b42318;color:#b42318}
 .foot{text-align:center;padding:20px;font-size:.85rem}
 .heart{float:left;border:0;background:none;color:#d92d20;font-size:1.4rem;line-height:1;padding:0 4px}
+.addq{display:flex;gap:6px;margin:8px 0}.addq input{flex:1}
+.hit{display:block;color:var(--muted);font-size:.8rem}
+.deal{display:block;background:#fff4d6;border-radius:8px;padding:2px 8px;margin-top:3px;font-size:.8rem;color:#7a5600}
+.bell{border:0;background:none;padding:2px 4px;font-size:1.05rem}
+.goal{display:block;font-size:.8rem;color:var(--blue)}.goal.met{color:#067647;font-weight:700}
+.brow.met{background:#ecfdf3}
+#alerts[hidden]{display:none}#alerts{display:block;width:100%;margin:10px 0 0;background:#ecfdf3;border-color:#067647;color:#067647;font-weight:700}
+#toast{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:92vw;background:#1b2333;color:#fff;padding:10px 16px;border-radius:12px;box-shadow:0 4px 16px #0004;z-index:9;font-size:.95rem}
 </style>
 </head>
 <body>
 <header><h1>وفر</h1><span id="where"></span><button id="pick" type="button">تغيير المدينة</button><button id="acctBtn" type="button">دخول</button></header>
 <main>
-  <div class="hero"><h2>أرخص سعر لكل غرض، <em>في مدينتك.</em></h2><p>قارن بين بنده والتميمي ونينجا وهنقرستيشن ونون وغيرها في مكان واحد.</p></div>
+  <div class="hero"><h2>أرخص سعر لكل غرض، <em>في مدينتك.</em></h2><p id="chains">قارن بين بنده والتميمي ونينجا وهنقرستيشن ونون وغيرها في مكان واحد.</p></div>
+  <button id="alerts" type="button" hidden></button>
   <input id="q" type="search" placeholder="ابحث عن صنف، مثل: حليب ندى" aria-label="بحث">
   <button id="mineBtn" type="button" aria-pressed="false">منتجاتي المفضلة</button>
   <button id="basketBtn" type="button">🛒 السلة</button>
@@ -93,10 +102,12 @@ dialog .cities{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
   <p class="muted note"><a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p>
 </div></dialog>
 <dialog id="basketDlg" aria-labelledby="basketT"><h2 id="basketT">🛒 السلة</h2>
-<p class="muted">كل غرض عند المتجر الأرخص له في مدينتك.</p>
+<p class="muted">كل غرض عند المتجر الأرخص له في مدينتك. اضغط 🔔 لتحدد السعر الذي يناسبك.</p>
+<form id="addForm" class="addq"><input id="addQ" maxlength="60" placeholder="أضف صنفًا، مثل: حليب ندى" aria-label="صنف جديد" required><button>أضف</button></form>
 <div id="basketList"></div><p id="basketTotal" class="btotal"></p>
-<div class="bact"><a id="basketSend" class="wa" target="_blank" rel="noopener" hidden>أرسل في واتساب</a> <button type="button" id="basketClear">أفرغ السلة</button>
+<div class="bact"><a id="basketSend" class="wa" target="_blank" rel="noopener" hidden>أرسل في واتساب</a> <button type="button" id="basketShare" hidden>📋 مشاركة القائمة</button> <button type="button" id="basketClear">أفرغ السلة</button>
 <form method="dialog" style="display:inline"><button>إغلاق</button></form></div></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
 <footer class="foot"><a href="privacy.html">سياسة الخصوصية</a></footer>
 <script type="module" src="cloud.js"></script>
 <script src="app.js" defer></script>
