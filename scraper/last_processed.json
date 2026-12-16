@@ -1,1 +1,22 @@
-{}
+{
+ "https://www.danube.sa/brochures/162": {
+  "at": "2026-12-16",
+  "hash": "955fb4d7f3c765ef8954272e15756e43f260bb8dae4dca6b10f31dffc9a78575"
+ },
+ "https://www.danube.sa/brochures/163": {
+  "at": "2026-12-16",
+  "hash": "a62e06d087ad3e1c9feff3ee13df9579654504e45208b7bde6dfc8d4c71cf29a"
+ },
+ "https://www.danube.sa/brochures/165": {
+  "at": "2026-12-16",
+  "hash": "9284315edcb96623e43af39ee44d1f7861faf549fcc476516559dc77000cec07"
+ },
+ "https://www.othaimmarkets.com/offers": {
+  "at": "2026-12-16",
+  "hash": "f30aff6bd28b129c1d15de2bc4f9533bde5535caa3d233a3523264a21510b703"
+ },
+ "https://www.othaimmarkets.com/offers/weekly-promotions": {
+  "at": "2026-12-16",
+  "hash": "4af5e9f7b2ae0c86ba27958cd76cb22fa2110b111bc87fda1c65db98fe27175a"
+ }
+}
