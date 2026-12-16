@@ -1,0 +1,8 @@
+name: update offers
+on:
+  workflow_dispatch:
+jobs:
+  stub:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "placeholder so GitHub allows dispatch from other branches"
