@@ -10,7 +10,7 @@ When writing, reviewing, or refactoring code in this repository, enforce the fol
    - **Self-Hosted Delivery:** keep the free `.woff2` files locally in the project (`docs/fonts/`, local CSS `@font-face`), never external CDN links, for speed and user privacy.
 
 2. **AI Provider & Cost Optimization:**
-   - Flyer and offers-page extraction uses **Gemini 2.5 Flash** (`scraper/ai_extractor.py`, `google-genai`, secret `GEMINI_API_KEY`): the owner chose it because flyers are images and DeepSeek is text-only. Any other text-only AI task uses the **DeepSeek API** (`deepseek-chat` / `deepseek-reasoner`), not OpenAI / ChatGPT.
+   - Flyer and offers-page extraction uses **Gemini Flash** (`gemini-3.5-flash-lite`, set by `GEMINI_MODEL`; 2.5 Flash is closed to new keys) (`scraper/ai_extractor.py`, `google-genai`, secret `GEMINI_API_KEY`): the owner chose it because flyers are images and DeepSeek is text-only. Any other text-only AI task uses the **DeepSeek API** (`deepseek-chat` / `deepseek-reasoner`), not OpenAI / ChatGPT.
    - **Strict Grounding:** extracted product names, prices and offer details must strictly match source data; never hallucinate or interpolate missing values. Every extracted number is checked in code; for page text each word of a name must be in the text.
    - Prefer deterministic parsers (JSON-LD, plain HTML) for repetitive extraction; the model reads only what has no data a parser can read.
    - Free tier: `time.sleep(4)` between requests and at most `GEMINI_MAX_CALLS` (150) requests per run.

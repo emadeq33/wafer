@@ -1,4 +1,4 @@
-"""Gemini 2.5 Flash reads flyer page images and page text into offers (google-genai, structured output).
+"""Gemini Flash reads flyer page images and page text into offers (google-genai, structured output).
 Strict grounding: the prompt forbids guessing, every number is checked here, and for page text each word of a
 product name must be in the text. Only public flyer pages leave this machine, never user data.
 The free tier is limited: 4 s between requests and at most GEMINI_MAX_CALLS (default 150) requests per run."""
@@ -9,7 +9,7 @@ import time
 
 import wafer
 
-MODEL = "gemini-2.5-flash"
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")  # 2.5-flash returns 404 for new keys (Dec 2026)
 PAUSE = 4
 SECTORS = ("supermarket", "pharmacy", "electronics")
 _calls = 0
