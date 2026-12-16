@@ -84,17 +84,23 @@ def extract(docs, source, client=None):
     client = client or _client()
     cap = int(os.environ.get("GEMINI_MAX_CALLS", "150"))
     out = []
+    fails = 0
     for doc in docs:
         if doc["kind"] == "rows":
             continue
+        if fails >= 3:  # a wrong key, model or quota fails every page: stop instead of burning the budget
+            print("ai: 3 failures in a row, rest of this source skipped")
+            break
         if _calls >= cap:
             print(f"ai: call budget of {cap} used, rest waits for tomorrow")
             break
         _calls += 1
         try:
             found = _ask(client, doc)
+            fails = 0
         except Exception as e:
-            print(f"ai: {doc['label']}: {type(e).__name__}")
+            fails += 1
+            print(f"ai: {doc['label']}: {type(e).__name__}: {str(e)[:300]}")
             found = []
         finally:
             time.sleep(PAUSE)
